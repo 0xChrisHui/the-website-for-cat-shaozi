@@ -23,7 +23,7 @@ export async function approveSubmission(input: ReviewDecision): Promise<Approval
 
   return withWebsiteDb((db) => withExportMutation(db, scope.sample?.runId ?? null, async () => {
     const submission = await findSubmission(db, scope, submissionId, true);
-    if (!submission || !scope.sender || submission.sender_hash !== scope.sender) throw new ReviewConflict();
+    if (!submission || (scope.sample && submission.sender_hash !== scope.sender)) throw new ReviewConflict();
 
     const items = await readReviewItems(db, submissionId, true);
     const preparation = !scope.sample && submission.received_at
@@ -88,7 +88,7 @@ export async function approveInbox(submissionId: string, binding: unknown) {
 
   return withWebsiteDb((db) => withExportMutation(db, null, async () => {
     const submission = await findSubmission(db, scope, submissionId, true);
-    if (!submission || !scope.sender || scope.sender !== submission.sender_hash) throw new ReviewConflict();
+    if (!submission) throw new ReviewConflict();
     const items = (await readReviewItems(db, submissionId, true)).filter((item) => !item.withdrawn_at);
     // Bind the whole live submission, including items already reviewed or awaiting clarification.
     if (items.length !== versions.length || items.some((item, index) =>

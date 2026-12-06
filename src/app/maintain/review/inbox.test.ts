@@ -88,12 +88,13 @@ it("keeps the full diary and attachment restrictions visible after approval", as
   } finally { scenario.approved = false; }
 });
 
-it("keeps diary text and sender restrictions out of a different sender scope", async () => {
+it.each(["unmatched", undefined])("opens manual review with sender setting %s", async (sender) => {
   const html = renderToStaticMarkup(await ReviewInbox({
-    scope: { sample: null, ready: true, source: "stage0-grok", event: null, sender: "unmatched" },
+    scope: { sample: null, ready: true, source: "stage0-grok", event: null, sender },
   }));
-  expect(html).not.toContain(diaryText);
-  expect(html).not.toContain("邮件限制：不上链");
+  expect(html).toContain(diaryText);
+  expect(html).toContain("邮件限制：不上链");
+  expect(html).toContain(">批准投稿</button>");
 });
 
 it("shows the off state by default and lets a maintainer turn an active setting off", async () => {
@@ -134,7 +135,7 @@ it("batches the preparation queries for multiple submissions", async () => {
   }
 });
 
-it("shows public and private previews to the maintainer without revealing private notes", async () => {
+it("shows public and private previews and notes to the maintainer", async () => {
   scenario.approved = true;
   try {
     const html = renderToStaticMarkup(await ReviewInbox({
@@ -143,8 +144,8 @@ it("shows public and private previews to the maintainer without revealing privat
     expect(html).toContain('src="/api/media/' + ids.first + '"');
     expect(html).not.toContain('/api/media/' + ids.second);
     expect(html).toContain("/maintain/review/" + ids.submission + "/display?item=" + ids.second);
-    expect(html).not.toContain(diaryText);
-    expect(html).not.toContain("邮件限制：不上链");
+    expect(html).toContain(diaryText);
+    expect(html).toContain("邮件限制：不上链");
     expect(html).not.toContain(">批准投稿</button>");
   } finally { scenario.approved = false; }
 });
@@ -158,8 +159,7 @@ it("shows pending previews before authorization is clarified", async () => {
     expect(html).toContain("待核对授权");
     expect(html).toContain("用途或照片范围待确认");
     expect(html).toContain("/maintain/review/" + ids.submission + "/display?item=" + ids.first);
-    expect(html).toContain("当前环境未配置投稿发件人校验");
     expect(html).toContain("/maintain/review/" + ids.submission + "/display?item=" + ids.second);
-    expect(html).not.toContain(">批准投稿</button>");
+    expect(html).toContain("本次只批准用途明确的条目。");
   } finally { scenario.uncertain = false; }
 });

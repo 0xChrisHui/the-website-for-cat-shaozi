@@ -33,7 +33,6 @@ export async function ReviewInbox({ scope, status, page = 1 }: { scope: ReviewSc
       row,
       items: items.get(row.id) ?? [],
       setup: preparations.get(row.id)!,
-      allowed: Boolean(scope.sender && row.sender_hash === scope.sender),
     }));
     return { entries, morePending, autoApproval: await readAutoApproval(db) };
   });
@@ -43,9 +42,9 @@ export async function ReviewInbox({ scope, status, page = 1 }: { scope: ReviewSc
     return status === "queued" || status === "running";
   }));
 
-  function card({ row, items, setup, allowed }: (typeof entries)[number], open = false) {
+  function card({ row, items, setup }: (typeof entries)[number], open = false) {
     const live = items.filter((item) => !item.withdrawn_at);
-    const candidates = allowed && setup.found && !setup.active
+    const candidates = setup.found && !setup.active
       ? live.filter((item) => inboxPlan(item, setup.metadata(item.position))) : [];
     const photos = candidates.filter(({ kind, exclusion }) => kind === "photo" && exclusion === "none");
     const waiting = photos.some((item) => {
@@ -77,10 +76,6 @@ export async function ReviewInbox({ scope, status, page = 1 }: { scope: ReviewSc
           <span className="review-status text-sm" data-tone={row.pending ? "pending" : label === "已审核" ? "complete" : undefined}>{label}</span>
         </summary>
         <div className="space-y-4 border-t border-border p-4 sm:p-5">
-          {!allowed && <p className="text-muted-foreground">
-            {scope.sender ? "发件人与当前配置不匹配。" : "当前环境未配置投稿发件人校验。"}
-            批准投稿仍需通过发件人校验。
-          </p>}
           {setup.active && <p role="status">正在接收原件并准备私有预览…</p>}
           {setup.status === "needs_attention" && <p role="status">部分原件或预览准备失败。已接收的条目如下。</p>}
           <ul className="divide-y divide-border">
@@ -103,30 +98,28 @@ export async function ReviewInbox({ scope, status, page = 1 }: { scope: ReviewSc
                   : item.approval ? <p className="text-muted-foreground">
                     {published ? "已发布" : "已审核 · 私有"}
                   </p> : item.historical_approval ? <p className="text-muted-foreground">有历史审核记录</p> : null}
-                {allowed && item.approval?.source === "automatic" && !item.withdrawn_at && <p>自动批准</p>}
-                {(allowed || privatePhoto) && (
-                  <div className={photo ? "grid gap-3 sm:grid-cols-2 sm:gap-5" : undefined}>
-                    {publicPhoto ? (
-                      <InboxPreview key={item.version_id + "-public"} src={"/api/media/" + item.id}
-                        alt={`照片 ${number} 公开预览`} number={number} />
-                    ) : privatePhoto && (
-                      <InboxPreview key={item.version_id + "-" + (job?.updated_at ?? setup.status ?? "intake")}
-                        number={number} src={reviewDisplayUrl(row.id, item.id, item.version_id)} />
-                    )}
-                    {uncertainPhoto && <p className="text-muted-foreground">用途或照片范围待确认。</p>}
-                    {allowed && <div className="min-w-0 space-y-2 wrap-anywhere">
-                      {localDate && <p>条目日期：<time dateTime={localDate}>{localDate}</time></p>}
-                      {!photo && !item.withdrawn_at && item.diary_text &&
-                        <p className="whitespace-pre-wrap wrap-anywhere">{item.diary_text}</p>}
-                      {item.exclusion !== "none" && <p>保留已有排除记录</p>}
-                      {restrictions.uncertain && <p>邮件限制或照片范围不明确，需核对</p>}
-                      {restrictions.site && <p>邮件限制：不公开</p>}
-                      {restrictions.zip && <p>邮件限制：不纳入私有 ZIP</p>}
-                      {restrictions.chain && <p>邮件限制：不上链（归档和 NFT）</p>}
-                      {restrictions.nft && !restrictions.chain && <p>邮件限制：不铸造 NFT</p>}
-                    </div>}
+                {item.approval?.source === "automatic" && !item.withdrawn_at && <p>自动批准</p>}
+                <div className={photo ? "grid gap-3 sm:grid-cols-2 sm:gap-5" : undefined}>
+                  {publicPhoto ? (
+                    <InboxPreview key={item.version_id + "-public"} src={"/api/media/" + item.id}
+                      alt={`照片 ${number} 公开预览`} number={number} />
+                  ) : privatePhoto && (
+                    <InboxPreview key={item.version_id + "-" + (job?.updated_at ?? setup.status ?? "intake")}
+                      number={number} src={reviewDisplayUrl(row.id, item.id, item.version_id)} />
+                  )}
+                  {uncertainPhoto && <p className="text-muted-foreground">用途或照片范围待确认。</p>}
+                  <div className="min-w-0 space-y-2 wrap-anywhere">
+                    {localDate && <p>条目日期：<time dateTime={localDate}>{localDate}</time></p>}
+                    {!photo && !item.withdrawn_at && item.diary_text &&
+                      <p className="whitespace-pre-wrap wrap-anywhere">{item.diary_text}</p>}
+                    {item.exclusion !== "none" && <p>保留已有排除记录</p>}
+                    {restrictions.uncertain && <p>邮件限制或照片范围不明确，需核对</p>}
+                    {restrictions.site && <p>邮件限制：不公开</p>}
+                    {restrictions.zip && <p>邮件限制：不纳入私有 ZIP</p>}
+                    {restrictions.chain && <p>邮件限制：不上链（归档和 NFT）</p>}
+                    {restrictions.nft && !restrictions.chain && <p>邮件限制：不铸造 NFT</p>}
                   </div>
-                )}
+                </div>
               </li>;
             })}
           </ul>

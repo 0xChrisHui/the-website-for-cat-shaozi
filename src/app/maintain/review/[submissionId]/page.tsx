@@ -28,19 +28,19 @@ export default async function ReviewDetail({ params, searchParams }: {
     const submission = await findSubmission(db, scope, submissionId);
     if (!submission) return null;
     const items = await readReviewItems(db, submissionId);
-    const archival = testPhoto && submission.sender_hash === scope.sender &&
+    const archival = testPhoto &&
       items.some((item) => !item.approval && item.kind === "photo" && item.rights?.arweave && canPublish(item, false));
     const recipientVersion = archival ? (await readPhotoSettings(db))?.recipientVersion : null;
-    const setup = realPreparationEnabled(scope, submission.sender_hash)
+    const setup = realPreparationEnabled(scope)
       ? await readRealPreparation(db, submissionId, submission.received_at) : null;
-    return { submission, items, recipientVersion, setup };
+    return { senderHash: submission.sender_hash, items, recipientVersion, setup };
   });
   if (!detail) notFound();
 
   const { status } = await searchParams;
-  const { submission, items, recipientVersion, setup } = detail;
-  const senderAllowed = Boolean(scope.sender && submission.sender_hash === scope.sender);
-  const pending = senderAllowed && items.some((item) => !item.approval && !item.withdrawn_at);
+  const { senderHash, items, recipientVersion, setup } = detail;
+  const canReview = !scope.sample || senderHash === scope.sender;
+  const pending = canReview && items.some((item) => !item.approval && !item.withdrawn_at);
   const secret = sampleSecret();
   const publicLink = scope.sample && secret && items.some((item) =>
     item.approval?.published && canPublish(item, true))
@@ -55,7 +55,6 @@ export default async function ReviewDetail({ params, searchParams }: {
     {status === "setup-saved" && <p role="status">已保存日期和用途授权。请另行确认审核。</p>}
     {status === "setup-conflict" && <p role="status">准备未保存。请核对当前版本、授权和展示副本。</p>}
     {status === "preparing" && <p role="status">已请求准备展示副本。请刷新查看进度。</p>}
-    {!senderAllowed && <p>发件人未通过校验。批准投稿仍需核对发件人。</p>}
     {setup && <section aria-label="测试投稿准备" className="space-y-4">
       {items.filter((item) => !item.approval && !item.withdrawn_at).map((item) => {
         const metadata = setup.metadata(item.position);
@@ -93,9 +92,9 @@ export default async function ReviewDetail({ params, searchParams }: {
       {pending && <p>{setup ? "先选择本次审核的条目，再选择是否站内发布。其余条目继续待审核。" : "逐项选择是否站内发布。未勾选的条目将保持私有。"}</p>}
       {items.map((item) => {
         const restrictions = setup?.metadata(item.position).restrictions;
-        const editable = senderAllowed && !item.approval && !item.withdrawn_at && !item.historical_approval && !restrictions?.uncertain;
+        const editable = canReview && !item.approval && !item.withdrawn_at && !item.historical_approval && !restrictions?.uncertain;
         const publishable = canPublish(item, Boolean(scope.sample));
-        const samplePreview = scope.sample && senderAllowed && item.kind === "photo" && publishable;
+        const samplePreview = scope.sample && canReview && item.kind === "photo" && publishable;
         const privatePreview = !scope.sample && item.kind === "photo" && !item.withdrawn_at;
         return <fieldset className="min-w-0 space-y-3 rounded-lg border border-border bg-surface p-4 sm:p-5" key={item.id}>
           <legend>{item.title || (item.kind === "photo" ? "照片" : "日记")} · {item.position + 1}</legend>

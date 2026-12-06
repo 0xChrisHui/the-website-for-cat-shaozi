@@ -12,9 +12,8 @@ import { ReviewConflict } from "./approve";
 import { testPhotoReview } from "./photo-decision";
 import { findSubmission, readReviewItems, reviewScope, type ReviewScope } from "./store";
 
-export function realPreparationEnabled(scope: ReviewScope, senderHash: string) {
-  return scope.ready && testPhotoReview(readSiteEnv().environment, scope.sample) &&
-    Boolean(scope.sender && scope.sender === senderHash);
+export function realPreparationEnabled(scope: ReviewScope) {
+  return scope.ready && testPhotoReview(readSiteEnv().environment, scope.sample);
 }
 
 export async function changeRealPreparation(submissionId: string, binding: unknown,
@@ -26,7 +25,7 @@ export async function changeRealPreparation(submissionId: string, binding: unkno
   return withWebsiteDb(async (db) => {
     await lockExportScope(db, null);
     const submission = await findSubmission(db, scope, submissionId, true);
-    if (!submission || !realPreparationEnabled(scope, submission.sender_hash)) throw new ReviewConflict();
+    if (!submission || !realPreparationEnabled(scope)) throw new ReviewConflict();
     const items = await readReviewItems(db, submissionId, true);
     const item = items.find(({ id }) => id === itemId);
     if (!item || item.version_id !== versionId || item.withdrawn_at || item.approval || item.historical_approval || item.exclusion !== "none") {
