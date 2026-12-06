@@ -35,8 +35,10 @@ if (process.env.BASE_URL) {
     await stale.waitForLoadState("load");
     await expect(stale.getByRole("button", { name: "审核通过" })).toBeVisible({ timeout: 15_000 });
     await page.getByRole("button", { name: "审核通过" }).click();
+    await expect(page).toHaveURL(/[?&]status=confirmed(?:&|$)/, { timeout: 20_000 });
     await expect(page.getByRole("status")).toContainText("已确认审核");
     await stale.getByRole("button", { name: "审核通过" }).click();
+    await expect(stale).toHaveURL(/[?&]status=confirmed(?:&|$)/, { timeout: 20_000 });
     await expect(stale.getByRole("status")).toContainText("已确认审核");
     await stale.close();
 
@@ -118,6 +120,8 @@ if (process.env.BASE_URL) {
     await expect(panel.getByLabel("照片 1 标题")).toHaveValue("无日期的合成照片");
     await expect(panel.getByLabel("照片 1 图注")).toHaveValue("保存后重新打开的图注");
     await panel.getByRole("button", { name: "审核通过" }).click();
+    await expect(page).toHaveURL(/[?&]status=confirmed(?:&|$)/, { timeout: 20_000 });
+    await expect(panel).not.toBeVisible();
     await expect(page.getByRole("status")).toContainText("已确认审核");
     await page.getByRole("button", { name: "已通过" }).click();
     const publicSample = (await page.getByRole("link", { name: "打开公开样本" }).getAttribute("href"))!;

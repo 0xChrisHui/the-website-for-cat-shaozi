@@ -29,9 +29,14 @@ export function InboxPreview({ src, number }: { src: string; number: number }) {
     className="h-auto w-full max-w-xs rounded" src={src} onError={() => setFailed(true)} />;
 }
 
-export function InboxDialog({ title, children }: { title: string; children: React.ReactNode }) {
+export function InboxDialog({ title, children, closeOnApproval }: {
+  title: string; children: React.ReactNode; closeOnApproval: boolean;
+}) {
   const id = useId();
   const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    if (closeOnApproval) dialog.current?.close();
+  }, [closeOnApproval]);
   // The HTML command opens the record before hydration. Older browsers use showModal().
   const openCommand = { command: "show-modal", commandfor: id };
   return <>

@@ -127,7 +127,7 @@ export async function ReviewInbox({ scope, status, query }: { scope: ReviewScope
       </form>}
       {live.some((item) => item.exclusion === "ambiguous" || metadata(item).restrictions.uncertain) &&
         <p>部分条目的用途需核对。</p>}
-      <InboxDialog title={title}>
+      <InboxDialog title={title} closeOnApproval={status === "confirmed"}>
         {notice && <p role="status">{notice}</p>}
         {row.original_text && <section aria-label="投稿原文" className="space-y-2">
           <h3 className="font-medium">投稿原文</h3>
@@ -150,7 +150,7 @@ export async function ReviewInbox({ scope, status, query }: { scope: ReviewScope
   }
 
   const rows = entries.map(content);
-  return <section className="space-y-4" aria-labelledby="inbox-heading">
+  return <section className="group space-y-4" aria-labelledby="inbox-heading">
     {active && <RefreshInbox />}
     <h2 id="inbox-heading" className="sr-only">投稿列表</h2>
     <nav aria-label="投稿状态" className="flex flex-wrap gap-3">
@@ -168,7 +168,7 @@ export async function ReviewInbox({ scope, status, query }: { scope: ReviewScope
       <Link aria-current={query.view === "table" ? "page" : undefined} className={query.view === "table" ? "font-semibold underline" : "underline"}
         href={inboxHref({ ...query, view: "table" })}>表格</Link>
     </nav>
-    {notice && <p role="status">{notice}</p>}
+    {notice && <p className="group-has-[dialog[open]]:hidden" role="status">{notice}</p>}
     {rows.length === 0 ? <p>{query.entry ? "暂无可查看的投稿。" : query.state === "all" ? "暂无投稿。" : "暂无" + stateLabels[query.state] + "投稿。"}</p>
       : query.view === "table" ? <div className="overflow-auto">
         <Table>
