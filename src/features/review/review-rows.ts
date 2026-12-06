@@ -9,6 +9,8 @@ export type ReviewItem = Pick<BusinessRow<"items">, "id" | "kind" | "position" |
   local_date: Current["local_date"];
   diary_text: Current["diary_text"];
   title: string | null;
+  caption: string | null;
+  draft_version: string;
   processed_media_ref: string | null;
   rights: Rights | null;
   historical_approval: boolean;
@@ -39,13 +41,13 @@ export async function readReviewItems(db: PoolClient, id: string, lock = false) 
            v.id as version_id, v.version as version_number,
            exists (select 1 from approvals old where old.item_id=i.id and old.version_id<>v.id) as historical_approval,
            to_char(v.local_date, 'YYYY-MM-DD') as local_date, v.diary_text,
-           d.title, d.processed_media_ref, to_jsonb(r) as rights,
+           v.draft_version, d.title, d.caption, d.processed_media_ref, to_jsonb(r) as rights,
            case when a.item_id is not null then
              to_jsonb(a) || jsonb_build_object('approved_at', to_char(a.approved_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'))
            end as approval
     from items i
     join lateral (
-      select id, version, local_date, diary_text from item_versions
+      select id, version, local_date, diary_text, xmin::text as draft_version from item_versions
       where item_id = i.id order by version desc limit 1
     ) v on true
     left join item_usage_rights r on r.item_id = i.id
@@ -57,6 +59,6 @@ export async function readReviewItems(db: PoolClient, id: string, lock = false) 
 
 export function canPublish(item: ReviewItem, sample: boolean) {
   return item.exclusion === "none" && !item.withdrawn_at && item.rights?.public_view === true &&
-    Boolean(item.local_date && (item.kind === "diary" ? item.diary_text?.trim() :
-      item.processed_media_ref === (sample ? sampleDisplayKey : displayKey(item.id, item.version_id))));
+    Boolean(item.kind === "diary" ? item.diary_text?.trim() :
+      item.processed_media_ref === (sample ? sampleDisplayKey : displayKey(item.id, item.version_id)));
 }

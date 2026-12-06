@@ -1,8 +1,15 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
+import type { ReactNode } from "react";
 import { ReviewInbox } from "./inbox";
 
-const scenario = vi.hoisted(() => ({ approved: false, auto: false }));
+const scenario = vi.hoisted(() => ({ approved: false, auto: false, broken: false }));
+const scope = { sample: null, ready: true, source: "stage0-grok", event: null, sender: "synthetic" };
+const query = { state: "all", view: "album", page: 1 } as const;
+
+async function render() {
+  return renderToStaticMarkup(await ReviewInbox({ scope, query }));
+}
 const diaryText = "今天的日记第一段。\n\n今天的日记第二段。";
 
 const ids = vi.hoisted(() => ({
@@ -16,20 +23,26 @@ const ids = vi.hoisted(() => ({
 vi.mock("server-only", () => ({}));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock("./actions", () => ({
-  confirmInbox: vi.fn(), retryInbox: vi.fn(), setAutoApproval: vi.fn(), withdrawInbox: vi.fn(),
+  confirmInbox: vi.fn(), retryInbox: vi.fn(), saveInbox: vi.fn(), prepareSample: vi.fn(), withdrawInbox: vi.fn(),
+}));
+vi.mock("./inbox-controls", async (importOriginal) => ({
+  ...await importOriginal<typeof import("./inbox-controls")>(),
+  InboxDialog: ({ children }: { children: ReactNode }) => children,
 }));
 vi.mock("@/features/review/store", () => ({
+  inboxStates: ["all", "pending", "approved"],
   inboxPageSize: 25,
   readInboxSubmissions: async () => [{
-    id: ids.submission, received_at: new Date("2026-11-25T00:00:00Z"), sender_hash: "synthetic", pending: !scenario.approved,
+    id: ids.submission, received_at: new Date("2026-11-25T00:00:00Z"), state: scenario.approved ? "approved" : "pending",
+    original_text: "原始合成投稿",
   }],
   canPublish: () => true,
   readReviewItems: async () => [
     ...[[ids.first, ids.firstVersion], [ids.second, ids.secondVersion]].map(([id, version_id], position) => ({
-      id, version_id, position, version_number: 1, kind: "photo", exclusion: "none", withdrawn_at: null, rights: null,
+      id, version_id, position, version_number: 1, draft_version: "100", kind: "photo", exclusion: "none", withdrawn_at: null, rights: null,
       approval: scenario.approved ? { published: true } : null,
     })),
-    { id: "synthetic-diary", version_id: "synthetic-diary-version", position: 2, version_number: 1,
+    { id: "synthetic-diary", version_id: "synthetic-diary-version", position: 2, version_number: 1, draft_version: "100",
       kind: "diary", exclusion: "none", withdrawn_at: null, rights: null, diary_text: diaryText,
       approval: scenario.approved ? { published: true } : null },
   ],
@@ -39,22 +52,21 @@ vi.mock("@/lib/supabase/database", () => ({
     query: async (sql: string) => ({ rows: sql.includes("from site_settings") && scenario.auto ? [{ version: 1,
       value: { sender: "a".repeat(64), confirmedAt: "2026-11-25T00:00:00Z" },
     }] : sql.includes("as hints") ? [{
-      positions: [{ position: 0 }, { position: 1 }], automatic_display: true, status: "done",
+      id: ids.submission, positions: [{ position: 0 }, { position: 1 }], automatic_display: true,
+      status: scenario.broken ? "needs_attention" : "done", reason: scenario.broken ? "一项或多项原件校验失败" : null,
       hints: { items: [{ position: 1, exclusionQuote: "第 2 张不要上链" }] },
     }] : [] }),
   }),
 }));
 
-it("renders private version URLs and one approval action on the real inbox", async () => {
-  const html = renderToStaticMarkup(await ReviewInbox({
-    scope: { sample: null, ready: true, source: "stage0-grok", event: null, sender: "synthetic" },
-  }));
+it("renders version-bound preview URLs and a direct approval action", async () => {
+  const html = await render();
   expect(html).toContain('dateTime="2026-11-25T00:00:00.000Z"');
   expect(html).toContain("2 张照片");
   expect(html).toContain("邮件限制：不上链");
   expect(html).toContain('<p class="whitespace-pre-wrap wrap-anywhere">' + diaryText + '</p>');
-  expect(html).not.toContain("查看日记全文");
-  expect(html.match(/批准投稿<\/button>/g)).toHaveLength(1);
+  expect(html).toContain("原始合成投稿");
+  expect(html).toContain("审核通过</button>");
   expect(html).toContain("/maintain/review/" + ids.submission + "/display?item=" + ids.second + "&amp;version=" + ids.secondVersion);
   expect(html).not.toContain("/maintain/intake");
   expect(html).not.toContain("memorial/display");
@@ -63,34 +75,36 @@ it("renders private version URLs and one approval action on the real inbox", asy
 it("keeps the full diary and attachment restrictions visible after approval", async () => {
   scenario.approved = true;
   try {
-    const html = renderToStaticMarkup(await ReviewInbox({
-      scope: { sample: null, ready: true, source: "stage0-grok", event: null, sender: "synthetic" },
-    }));
+    const html = await render();
     expect(html).toContain("已发布");
     expect(html).toContain(diaryText);
     expect(html).toContain("邮件限制：不上链");
     expect(html).toContain("&amp;version=" + ids.secondVersion);
-    expect(html).not.toContain(">批准投稿</button>");
+    expect(html).not.toContain(">审核通过</button>");
   } finally { scenario.approved = false; }
 });
 
-it("keeps diary text and sender restrictions out of a different sender scope", async () => {
-  const html = renderToStaticMarkup(await ReviewInbox({
-    scope: { sample: null, ready: true, source: "stage0-grok", event: null, sender: "unmatched" },
-  }));
-  expect(html).not.toContain(diaryText);
-  expect(html).not.toContain("邮件限制：不上链");
+it("allows the maintainer to review by submission scope even after sender configuration changes", async () => {
+  const html = renderToStaticMarkup(await ReviewInbox({ scope: { ...scope, sender: "unmatched" }, query }));
+  expect(html).toContain(diaryText);
+  expect(html).toContain("邮件限制：不上链");
 });
 
-it("shows the off state by default and lets a maintainer turn an active setting off", async () => {
-  const scope = { sample: null, ready: true, source: "stage0-grok", event: null, sender: "synthetic" };
-  const before = renderToStaticMarkup(await ReviewInbox({ scope }));
-  expect(before).toContain("自动批准 · 已关闭");
-  expect(before).toContain(">开启自动批准</button>");
+it("keeps automatic approval controls out of the workbench with either saved value", async () => {
+  const before = await render();
+  expect(before).not.toContain("自动批准");
   scenario.auto = true;
   try {
-    const after = renderToStaticMarkup(await ReviewInbox({ scope }));
-    expect(after).toContain("自动批准 · 已开启");
-    expect(after).toContain(">关闭自动批准</button>");
+    expect(await render()).toEqual(before);
   } finally { scenario.auto = false; }
+});
+
+it("shows the broken attachment reason and a retry next to the approval action", async () => {
+  scenario.broken = true;
+  try {
+    const html = await render();
+    expect(html).toContain("一项或多项原件校验失败");
+    expect(html).toContain("重试接收并准备预览");
+    expect(html).toContain("审核通过");
+  } finally { scenario.broken = false; }
 });

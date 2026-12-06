@@ -1,13 +1,16 @@
+import { createHash } from "node:crypto";
 import type { RestrictionFlags } from "@/features/intake/mail-restrictions";
-import type { ReviewItem } from "./store";
+import type { ReviewItem } from "./review-rows";
 
 export function inboxRights(item: ReviewItem, restrictions: RestrictionFlags) {
   if (item.withdrawn_at || item.approval || item.historical_approval || item.exclusion === "ambiguous" ||
-      restrictions.uncertain || (item.kind === "diary" && !item.diary_text?.trim())) return null;
+      restrictions.uncertain) return null;
+  if (item.kind === "diary" && !item.diary_text?.trim()) {
+    return { publicView: false, privateExport: false, arweave: false, nft: false };
+  }
   const { rights } = item;
   if (item.exclusion === "explicit") {
-    return rights?.private_export && !restrictions.zip
-      ? { publicView: false, privateExport: true, arweave: false, nft: false } : null;
+    return { publicView: false, privateExport: rights?.private_export === true && !restrictions.zip, arweave: false, nft: false };
   }
   if (item.version_number !== 1 && !rights) return null;
   const photo = item.kind === "photo";
@@ -18,13 +21,31 @@ export function inboxRights(item: ReviewItem, restrictions: RestrictionFlags) {
   return { publicView, privateExport, arweave, nft };
 }
 
-export type InboxBinding = [itemId: string, versionId: string, decision: string | null];
+type Metadata = { date: string | null; restrictions: RestrictionFlags };
 
-export function inboxPlan(item: ReviewItem, metadata: { date: string | null; restrictions: RestrictionFlags }) {
+export function inboxMetadata(item: ReviewItem, entry: Metadata, found: boolean): Metadata {
+  return found || item.rights
+    ? entry
+    : { date: null, restrictions: { ...entry.restrictions, uncertain: true } };
+}
+
+export function inboxPlan(item: ReviewItem, metadata: Metadata) {
   const rights = inboxRights(item, metadata.restrictions);
-  const localDate = item.local_date ?? metadata.date;
-  if (!rights || !localDate) return null;
+  if (!rights) return null;
   const { publicView, privateExport, arweave, nft } = rights;
-  const snapshot = localDate + "/" + [publicView, privateExport, arweave, nft].map(Number).join("");
-  return { ...rights, localDate, snapshot };
+  const snapshot = (item.local_date ?? "") + "/" + [publicView, privateExport, arweave, nft].map(Number).join("");
+  return { ...rights, snapshot };
+}
+
+export function draftToken(item: ReviewItem) {
+  return createHash("sha256").update(JSON.stringify([
+    item.local_date, item.title, item.caption, item.diary_text, item.exclusion,
+    item.rights?.public_view, item.rights?.private_export, item.rights?.arweave, item.rights?.nft,
+  ])).digest("hex");
+}
+
+export type InboxBinding = [itemId: string, versionId: string, draftVersion: string, token: string, decision: string | null];
+
+export function bindInboxItem(item: ReviewItem, metadata: Metadata): InboxBinding {
+  return [item.id, item.version_id, item.draft_version, draftToken(item), inboxPlan(item, metadata)?.snapshot ?? null];
 }

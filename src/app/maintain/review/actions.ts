@@ -1,17 +1,18 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
-import { withWebsiteDb } from "@/lib/supabase/database";
-import { changeAutoApproval } from "@/features/review/auto-settings";
 import { sameOrigin } from "@/features/foundation/samples";
-import { approveInbox, approveSubmission, ReviewConflict } from "@/features/review/approve";
+import { approveInbox, approveSubmission, ReviewConflict, ReviewPreparationRequired } from "@/features/review/approve";
+import { saveReviewDraft } from "@/features/review/draft";
 import type { InboxBinding } from "@/features/review/inbox-policy";
 import { readReviewForm } from "@/features/review/photo-decision";
 import { prepareReviewSample } from "@/features/review/sample";
-import { changeRealPreparation, retryInboxDisplays } from "@/features/review/real-preparation";
+import { changeRealPreparation, retryInboxDisplays, retryInboxIntake } from "@/features/review/real-preparation";
 import { reviewScope } from "@/features/review/store";
+import { inboxHref, legacyReviewHref, type InboxQuery } from "./query";
 import { withdrawSubmission } from "@/features/review/withdraw";
 
 async function requireReviewAction() {
@@ -21,23 +22,24 @@ async function requireReviewAction() {
 export async function prepareSample() {
   await requireReviewAction();
   await prepareReviewSample();
-  redirect("/maintain/review");
+  revalidatePath("/maintain");
+  redirect("/maintain");
 }
 
-export async function confirmReview(submissionId: string, requestId: string, form: FormData) {
+export async function confirmReview(submissionId: string, requestId: string, drafts: unknown, form: FormData) {
   await requireReviewAction();
   if (!z.uuid().safeParse(submissionId).success) notFound();
-  const path = "/maintain/review/" + submissionId;
+  const path = legacyReviewHref(submissionId);
   try {
     await approveSubmission({
       submissionId, requestId,
       decisions: readReviewForm(form),
-    });
+    }, drafts);
   } catch (error) {
     if (!(error instanceof ReviewConflict || error instanceof z.ZodError)) throw error;
-    redirect(path + "?status=conflict");
+    redirect(path + "&status=conflict");
   }
-  redirect(path + "?status=confirmed");
+  redirect(path + "&status=confirmed");
 }
 
 export async function withdrawReview(submissionId: string) {
@@ -48,7 +50,7 @@ export async function withdrawReview(submissionId: string) {
     if (!(error instanceof ReviewConflict)) throw error;
     notFound();
   }
-  redirect("/maintain/review/" + submissionId);
+  redirect(legacyReviewHref(submissionId));
 }
 
 
@@ -56,9 +58,9 @@ export async function prepareRealItem(submissionId: string, itemId: string, vers
   await updatePreparation(submissionId, itemId, versionId, { kind: "prepare" });
 }
 
-export async function saveRealItem(submissionId: string, itemId: string, versionId: string, form: FormData) {
+export async function saveRealItem(submissionId: string, itemId: string, versionId: string, draft: unknown, form: FormData) {
   await updatePreparation(submissionId, itemId, versionId, {
-    kind: "save", date: form.get("date"), publicView: form.get("site") === "on",
+    kind: "save", draft, date: form.get("date"), publicView: form.get("site") === "on",
     privateExport: form.get("zip") === "on", arweave: form.get("archive") === "on", nft: form.get("mint") === "on",
   });
 }
@@ -68,53 +70,41 @@ async function updatePreparation(submissionId: string, itemId: string, versionId
 ) {
   await requireReviewAction();
   if (!z.uuid().safeParse(submissionId).success) notFound();
-  const path = "/maintain/review/" + submissionId;
+  const path = legacyReviewHref(submissionId);
   try {
     await changeRealPreparation(submissionId, { itemId, versionId }, change);
   } catch (error) {
     if (!(error instanceof ReviewConflict || error instanceof z.ZodError)) throw error;
-    redirect(path + "?status=setup-conflict");
+    redirect(path + "&status=setup-conflict");
   }
-  redirect(path + (change.kind === "prepare" ? "?status=preparing" : "?status=setup-saved"));
+  redirect(path + (change.kind === "prepare" ? "&status=preparing" : "&status=setup-saved"));
 }
 
-export async function confirmInbox(submissionId: string, binding: InboxBinding[]) {
+async function updateInbox(query: InboxQuery, submissionId: string, status: string, apply: () => Promise<unknown>) {
   await requireReviewAction();
+  const target = "submission-" + submissionId;
   try {
-    await approveInbox(submissionId, binding);
+    await apply();
   } catch (error) {
     if (!(error instanceof ReviewConflict || error instanceof z.ZodError)) throw error;
-    redirect("/maintain?status=conflict");
+    redirect(inboxHref(query, error instanceof ReviewPreparationRequired ? "blocked" : "conflict", target));
   }
-  redirect("/maintain?status=confirmed");
+  redirect(inboxHref(status === "withdrawn" ? { ...query, state: "all", page: 1 } : query, status, target));
 }
 
-export async function retryInbox(submissionId: string, binding: { itemId: string; versionId: string }[], force: boolean) {
-  await requireReviewAction();
-  try {
-    await retryInboxDisplays(submissionId, binding, force);
-  } catch (error) {
-    if (!(error instanceof ReviewConflict || error instanceof z.ZodError)) throw error;
-    redirect("/maintain?status=conflict");
-  }
-  redirect("/maintain?status=preparing");
+export async function saveInbox(query: InboxQuery, submissionId: string, binding: unknown, form: FormData) {
+  await updateInbox(query, submissionId, "saved", () => saveReviewDraft(submissionId, binding, form));
 }
 
-export async function withdrawInbox(submissionId: string) {
-  await requireReviewAction();
-  try {
-    await withdrawSubmission(submissionId);
-  } catch (error) {
-    if (!(error instanceof ReviewConflict)) throw error;
-    redirect("/maintain?status=conflict");
-  }
-  redirect("/maintain?status=withdrawn");
+export async function confirmInbox(query: InboxQuery, submissionId: string, binding: InboxBinding[]) {
+  await updateInbox(query, submissionId, "confirmed", () => approveInbox(submissionId, binding));
 }
 
-export async function setAutoApproval(enabled: boolean) {
-  if (!sameOrigin(await headers()) || typeof enabled !== "boolean") notFound();
-  const scope = await reviewScope();
-  if (!scope?.ready || scope.sample || (enabled && !scope.sender)) notFound();
-  await withWebsiteDb((db) => changeAutoApproval(db, enabled, scope.sender ?? ""));
-  redirect("/maintain");
+export async function retryInbox(query: InboxQuery, submissionId: string, binding?: { itemId: string; versionId: string }) {
+  await updateInbox(query, submissionId, "preparing", () => binding
+    ? retryInboxDisplays(submissionId, [binding], true) : retryInboxIntake(submissionId));
+}
+
+export async function withdrawInbox(query: InboxQuery, submissionId: string) {
+  await updateInbox(query, submissionId, "withdrawn", () => withdrawSubmission(submissionId));
 }

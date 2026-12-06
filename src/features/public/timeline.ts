@@ -1,9 +1,11 @@
 import "server-only";
 
+import { z } from "zod";
+
 import { readPublicSample } from "@/features/foundation/samples";
 import { displayKey, sampleDisplayKey, sampleEvent, sampleSource } from "./media-key";
 import { stage0IntakeSource } from "@/lib/contracts/intake";
-import { publishedTimelineItemSchema, type PublishedTimelineItem } from "@/lib/contracts/public";
+import { publishedTimelineItemSchema } from "@/lib/contracts/public";
 import { readSiteEnv } from "@/lib/env";
 import { evaluateContentPolicy } from "@/lib/policy/content";
 import { queryRows, withWebsiteDb, type BusinessRow } from "@/lib/supabase/database";
@@ -19,8 +21,10 @@ type TimelineRow = Pick<BusinessRow<"items">, "kind" | "position" | "exclusion" 
   };
 
 const timelineLimit = 100;
+const publicItemSchema = publishedTimelineItemSchema.extend({ localDate: publishedTimelineItemSchema.shape.localDate.nullable() });
+type PublicItem = z.infer<typeof publicItemSchema>;
 
-function project(row: TimelineRow, sample: boolean): PublishedTimelineItem[] {
+function project(row: TimelineRow, sample: boolean): PublicItem[] {
   const exclusion = row.exclusion === "none" || row.exclusion === "explicit" ? row.exclusion : "ambiguous";
   const { publicView } = evaluateContentPolicy({
     itemId: row.item_id,
@@ -38,7 +42,7 @@ function project(row: TimelineRow, sample: boolean): PublishedTimelineItem[] {
   });
   if (!publicView) return [];
 
-  const result = publishedTimelineItemSchema.safeParse({
+  const result = publicItemSchema.safeParse({
     itemId: row.item_id,
     currentVersionId: row.current_version_id,
     localDate: row.local_date,
@@ -54,7 +58,7 @@ function project(row: TimelineRow, sample: boolean): PublishedTimelineItem[] {
   return result.success ? [result.data] : [];
 }
 
-export async function readPublishedView(itemId?: string) {
+export async function readPublishedView(itemId?: string, photos = false) {
   const env = readSiteEnv();
   if (env.ci || !env.environment || !env.DATABASE_URL ||
       !env.SUPABASE_PROJECT_REF || !env.EXPECTED_DATABASE_HOST) return { items: [], sample: false };
@@ -63,6 +67,8 @@ export async function readPublishedView(itemId?: string) {
   const source = ticket ? sampleSource : stage0IntakeSource;
   const values: unknown[] = [source, itemId ? 1 : timelineLimit];
   const eventFilter = ticket ? `and s.event_id = $${values.push(sampleEvent(ticket.runId))}` : "";
+  const kindFilter = photos ? "and i.kind = 'photo'" : "";
+  const order = photos ? "a.approved_at desc, i.id desc" : "v.local_date desc nulls last, i.position asc, s.received_at asc, i.id asc";
   const itemFilter = itemId ? `and i.id = $${values.push(itemId)}` : "";
 
   const rows = await withWebsiteDb((db) => queryRows<TimelineRow>(db, `
@@ -84,19 +90,18 @@ export async function readPublishedView(itemId?: string) {
     join approvals a on a.item_id = i.id and a.version_id = v.id
     join item_usage_rights r on r.item_id = i.id
     left join item_version_display d on d.version_id = v.id
-    where s.source = $1 ${eventFilter} ${itemFilter}
+    where s.source = $1 ${eventFilter} ${itemFilter} ${kindFilter}
       and (i.kind = 'diary' or d.processed_media_ref = case
         when s.source = 'memorial-review-sample' then 'memorial-sample/approved-photo'
         else 'memorial/display/' || i.id || '/' || v.id end)
       and i.withdrawn_at is null and i.exclusion = 'none'
       and a.published and a.public_view and r.public_view
-      and v.local_date is not null
-    order by v.local_date desc, i.position asc, s.received_at asc, i.id asc
+    order by ${order}
     limit $2
   `, values));
   return { items: rows.flatMap((row) => project(row, Boolean(ticket))), sample: Boolean(ticket) };
 }
 
-export async function readPublishedTimeline(): Promise<PublishedTimelineItem[]> {
+export async function readPublishedTimeline(): Promise<PublicItem[]> {
   return (await readPublishedView()).items;
 }
