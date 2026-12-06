@@ -10,7 +10,8 @@ const scalar = new Map([
 
 export async function schemaTypes(client, schema) {
   const { rows } = await client.query(`
-    select c.table_name, c.column_name, c.data_type, c.is_nullable, c.column_default, c.is_identity
+    select c.table_name, c.column_name, c.data_type, c.is_nullable, c.column_default, c.is_identity,
+           c.udt_schema, c.udt_name
     from information_schema.columns c
     join information_schema.tables t using (table_schema, table_name)
     where c.table_schema=$1 and t.table_type='BASE TABLE'
@@ -28,7 +29,9 @@ export async function schemaTypes(client, schema) {
     for (const shape of ["Row", "Insert", "Update"]) {
       lines.push(`        ${shape}: {`);
       for (const column of columns) {
-        const type = scalar.get(column.data_type);
+        const textArray = column.data_type === "ARRAY" &&
+          column.udt_schema === "pg_catalog" && column.udt_name === "_text";
+        const type = textArray ? "(string | null)[]" : scalar.get(column.data_type);
         if (!type) throw new Error("Add the column type to the trusted type generator");
         const nullable = column.is_nullable === "YES";
         const optional = shape === "Update" ||
