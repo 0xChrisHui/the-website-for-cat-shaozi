@@ -1,0 +1,87 @@
+.workspace {
+  --primary: #0958d9; --primary-foreground: #fff; --border: #d6dfea;
+  --background: #fff; --ink: #182233; --muted-ink: #49566a;
+  color: var(--ink); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+  display: grid; gap: 1.5rem; padding-block: 1.5rem 4rem;
+}
+:global(body):has(.workspace) { background: #f4f6f9; }
+:global(main):has(.workspace), :global(body):has(.workspace) > nav {
+  width: 100%; max-width: 90rem; padding-inline: clamp(1rem, 3vw, 3rem);
+}
+.workspace :where(button, a, input, textarea):focus-visible { outline: 3px solid #0958d9; outline-offset: 2px; }
+.workspace :where(button, a) { touch-action: manipulation; }
+.mast { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .75rem; }
+.mast h1 { font-size: clamp(1.8rem, 3vw, 2.6rem); font-weight: 680; letter-spacing: -.04em; }
+.mast button, .utilities summary { background: white; border: 1px solid #c4cfdd; color: var(--muted-ink); border-radius: .4rem; padding: .6rem 1rem; }
+.inbox, .records { display: grid; min-width: 0; gap: .9rem; }
+.sectionHead, .detail > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .7rem; }
+.sectionHead h2 { font-size: 1.25rem; font-weight: 660; }
+.sectionHead a, .rowHead a,  .sampleLinks a { color: #094da8; font-size: .875rem; text-decoration: underline; text-underline-offset: .2em; }
+.toolbar { display: flex; justify-content: space-between; flex-wrap: wrap; align-items: center; gap: .5rem; border-block-end: 1px solid var(--border); }
+.toolbar form, .views { display: flex; align-items: center; gap: .25rem; }
+.toolbar button, .views a { display: inline-flex; align-items: center; min-height: 44px; padding: .45rem .75rem; color: var(--muted-ink); }
+.toolbar button[aria-current] { box-shadow: inset 0 -3px #0958d9; color: #06499e; font-weight: 650; }
+.views { border-radius: .5rem; background: #e6ecf5; padding: .18rem; margin-block: .2rem; }
+.views a[aria-current] { color: #094da8; background: white; box-shadow: 0 1px 3px #23365625; border-radius: .35rem; font-weight: 650; }
+.rowHead { display: flex; align-items: center; gap: .5rem; }
+.rowHead img { width: 2.75rem; height: 2.75rem; object-fit: cover; }
+.rowHead a { display: block; white-space: nowrap; }
+.field { display: grid; gap: .3rem; min-width: 0; }
+.field input, .field textarea { width: 100%; min-height: 44px; background: white; border: 1px solid #bcc8d7; border-radius: .35rem; padding: .45rem .55rem; font-size: 1rem; }
+.field textarea { resize: vertical; line-height: 1.35; }
+.table .field input, .table .field textarea { background: transparent; border-color: #d6dfea; }
+.table .field :focus { background: white; }
+.readonly { white-space: pre-wrap; overflow-wrap: anywhere; }
+.save { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
+.save button { border: 1px solid #a4bddd; color: #084caa; background: #f5f9ff; padding: .4rem .65rem; min-height: 44px; border-radius: .35rem; }
+.save span { white-space: normal; font-size: .85rem; }
+.badge { display: inline-block; width: fit-content; white-space: nowrap; font-size: .8rem; font-weight: 600; padding: .12rem .5rem; border-radius: .3rem; color: #49566a; background: #edf1f7; }
+.badge[data-state="pending"] { background: #fff3d6; color: #764906; }
+.badge[data-state="approved"] { background: #e6f5ed; color: #146142; }
+.records { margin-top: 1.5rem; }
+.detail { display: grid; gap: 1rem; scroll-margin-top: 1rem; }
+.detail:target { border-color: #5488c9; }
+.original { padding: .75rem 1rem; border-left: 3px solid #96adc8; background: #f4f7fa; }
+.original h4 { font-weight: 650; }
+.attachments { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fit,minmax(min(100%,20rem),1fr)); align-items: start; }
+.editorFields { display: grid; gap: .7rem; }
+.utilities { display: grid; gap: .5rem; }
+.utilities summary { width: fit-content; cursor: pointer; }
+.utilities[open] { padding-bottom: 1rem; }
+.feedback, .empty { padding: .85rem 1rem; }
+.feedback { border-radius: .35rem; background: #e8f2ff; color: #203c63; }
+@media (min-width: 50rem) {
+  .toolbar button, .views a, .save button { min-height: 36px; }
+}
+
+.tools { display: flex; align-items: center; flex-wrap: wrap; gap: .7rem 1rem; }
+.tools .toolbar { flex: 1 1 24rem; }
+.autoSwitch { border: 1px solid #abbad0; min-height: 40px; border-radius: 2rem; background: white; padding: .3rem .9rem; color: #364d67; }
+.autoSwitch[aria-checked="true"] { background: #e9f3ff; color: #084caa; border-color: #6591ca; }
+.itemLabel { color: #52637b; font-size: .78rem; font-weight: 500; }
+.filePicker { position: relative; display: block; margin-top: .3rem; overflow: hidden; color: #0950ab; cursor: pointer; font-size: .82rem; }
+.filePicker:focus-within { outline: 2px solid #0958d9; }
+.filePicker input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+.rowHead { flex-wrap: wrap; font-weight: normal; }
+.recordCard { background: white; border: 1px solid var(--border); border-radius: .6rem; padding: 1rem; display: grid; gap: .8rem; }
+.recordCard header { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.recordCard .rowHead img { width: 100%; height: auto; max-width: 20rem; object-fit: contain; }
+.recordCard .rowHead > div { flex: 1 1 9rem; }
+
+
+.workspace table .field input, .workspace table .field textarea {
+  border-color: transparent; border-radius: .2rem; background: transparent; padding: .25rem .35rem;
+}
+.workspace table .field { border-bottom: 1px solid #e8edf3; padding: .1rem 0 .28rem; }
+.workspace table .field:last-child { border-bottom: none; }
+.workspace table .field:hover :is(input, textarea), .workspace table .field :is(input, textarea):focus-visible {
+  background: white; border-color: #93aecd;
+}
+.save button[value="approve"] { color: white; background: #0958d9; border-color: #0958d9; }
+.save button:disabled { opacity: .6; }
+.sampleLinks { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; font-size: .85rem; color: #52637b; }
+.sampleSwitch { color: #53627a; background: #edf1f7; padding: .35rem .7rem; border-radius: 2rem; font-size: .82rem; }
+@media (min-width: 50rem) {
+  .workspace table .field input { min-height: 30px; font-size: .9rem; }
+  .workspace table .field textarea { min-height: 30px; font-size: .9rem; }
+}

@@ -48,10 +48,12 @@ export function readInboxSubmissions(db: PoolClient, scope: ReviewScope, state: 
       ) intake on $1 <> 'memorial-review-sample'
       cross join lateral (
         select count(*) as item_count, count(*) filter (where i.withdrawn_at is null) as live_count,
-          bool_or(i.withdrawn_at is null and a.item_id is null) as pending
+          bool_or(i.withdrawn_at is null and (a.item_id is null or rev.id is not null or photo.id is not null)) as pending
         from items i
         left join lateral (select id from item_versions where item_id=i.id order by version desc limit 1) v on true
         left join approvals a on a.item_id=i.id and a.version_id=v.id
+        left join review_metadata_revisions rev on rev.item_id=i.id and rev.version_id=v.id and rev.approved_at is null
+        left join review_photo_replacements photo on photo.item_id=i.id and photo.version_id=v.id and photo.state='pending'
         where i.submission_id=s.id
       ) summary
       where s.source=$1 and ($2::text is null or s.event_id=$2)

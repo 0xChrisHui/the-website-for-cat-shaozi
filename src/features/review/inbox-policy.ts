@@ -39,13 +39,17 @@ export function inboxPlan(item: ReviewItem, metadata: Metadata) {
 
 export function draftToken(item: ReviewItem) {
   return createHash("sha256").update(JSON.stringify([
-    item.local_date, item.title, item.caption, item.diary_text, item.exclusion,
+    item.local_date, item.title, item.caption, item.diary_text, item.tags, item.exclusion,
     item.rights?.public_view, item.rights?.private_export, item.rights?.arweave, item.rights?.nft,
+    item.approval, item.pending_revision?.id, item.approved_revision_id, item.processed_media_ref,
+    item.pending_replacement_id, item.approved_replacement_id,
   ])).digest("hex");
 }
 
 export type InboxBinding = [itemId: string, versionId: string, draftVersion: string, token: string, decision: string | null];
 
 export function bindInboxItem(item: ReviewItem, metadata: Metadata): InboxBinding {
-  return [item.id, item.version_id, item.draft_version, draftToken(item), inboxPlan(item, metadata)?.snapshot ?? null];
+  const decision = item.approval ? item.pending_revision?.id ?? item.pending_replacement_id ?? null
+    : inboxPlan(item, metadata)?.snapshot ?? null;
+  return [item.id, item.version_id, item.draft_version, draftToken(item), decision];
 }

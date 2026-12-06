@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { approveInbox, approveSubmission, ReviewConflict, ReviewPreparationRequired } from "./approve";
-import { draftToken } from "./inbox-policy";
+import { bindInboxItem, draftToken } from "./inbox-policy";
 import { saveReviewDraft } from "./draft";
+import { saveInboxEdits } from "./bulk";
 import { createAutoApprover } from "./auto-approve";
 import { readReviewForm, testPhotoReview } from "./photo-decision";
 import { withdrawSubmission } from "./withdraw";
@@ -54,6 +55,7 @@ const item: ReviewItem = {
   processed_media_ref: displayKey(itemId, versionId),
   rights: { public_view: true, private_export: false, arweave: false, nft: false },
   approval: null,
+  pending_revision: null, approved_revision_id: null, tags: null,
 };
 const previous = {
   item_id: itemId, version_id: versionId, approved_at: approvedAt, source: "manual",
@@ -352,7 +354,7 @@ it("preserves original and derivative bindings on save, leaves approval empty, a
   inbox([item, secondPhoto]);
   await saveReviewDraft(submissionId, edit, form);
   expect(mocks.query).toHaveBeenCalledWith(expect.stringContaining("set local_date=$2, diary_text=$3"),
-    [versionId, null, null]);
+    [versionId, null, null, null]);
   expect(mocks.query).toHaveBeenCalledWith(expect.stringContaining("set title=excluded.title, caption=excluded.caption"),
     [versionId, "修改后的照片", "合成图注"]);
   expect(mocks.query.mock.calls.some(([sql]) => /insert into approvals|set .*file_ref|set .*original_text/.test(sql))).toBe(false);
@@ -385,8 +387,54 @@ it("keeps manual intake even when a legacy automatic setting is enabled", async 
   await createAutoApprover(transaction, {
     root: "synthetic", blob: { read: vi.fn(), write: vi.fn() }, signal: AbortSignal.timeout(1000),
   })({ query } as never);
-  expect(query).not.toHaveBeenCalled();
+  expect(query).toHaveBeenCalledOnce();
+  expect(query).toHaveBeenCalledWith(expect.stringContaining("from site_settings"), ["review.auto-approval"]);
   expect(transaction).not.toHaveBeenCalled();
+});
+
+describe("opt-in automatic approval", () => {
+  const active = { version: 2, value: { mode: "new-submissions-v1", sender: "1".repeat(64), confirmedAt: approvedAt } };
+  const diary = { ...secondPhoto, kind: "diary", diary_text: "自动审核合成日记" };
+  const run = (transaction: ReturnType<typeof vi.fn>) => createAutoApprover(transaction as never, {
+    root: "unused", blob: { read: mocks.display, write: vi.fn() }, signal: AbortSignal.timeout(5000),
+  })({ query: mocks.query } as never);
+
+  function workerQueries(stillEnabled: boolean, row: ReviewItem, restriction?: string) {
+    let reads = 0;
+    mocks.queryRows.mockResolvedValue([row]);
+    mocks.query.mockImplementation(async (sql: string) => {
+      if (sql.includes("from site_settings")) return { rows: (!reads++ || stillEnabled) ? [active] : [] };
+      if (sql.includes("select s.id,s.received_at")) return { rows: [{ id: submissionId, received_at: received }] };
+      if (sql.includes("as hints")) return { rows: [{ status: "done", positions: [], hints: {
+        items: restriction ? [{ position: row.position, exclusionQuote: restriction }] : [],
+      } }] };
+      return { rows: [], rowCount: 1 };
+    });
+    return vi.fn((cb) => cb({ query: mocks.query }));
+  }
+
+  it("rechecks opt-in under the website's scope lock and retains a disabled submission for manual review", async () => {
+    await run(workerQueries(false, diary));
+    const sql = mocks.query.mock.calls.map(([statement]) => statement);
+    expect(sql.indexOf(sql.find((value) => value.includes("pg_advisory_xact_lock")))).toBeLessThan(
+      sql.lastIndexOf(sql.find((value) => value.includes("from site_settings"))));
+    expect(sql.some((statement) => statement.includes("insert into approvals"))).toBe(false);
+  });
+
+  it("records an explicit private item as an automatic private result with no permanent jobs", async () => {
+    await run(workerQueries(true, { ...diary, exclusion: "explicit" }));
+    expect(mocks.query).toHaveBeenCalledWith(expect.stringContaining("insert into approvals"),
+      [secondId, secondVersion, false, false, "automatic"]);
+    expect(mocks.query.mock.calls.some(([sql]) => /insert into (?:test_photo_jobs|jobs)/.test(sql))).toBe(false);
+    expect(mocks.queryRows.mock.calls.some(([, sql]) => /review_metadata_revisions|review_photo_replacements/.test(sql))).toBe(false);
+  });
+
+  it("leaves a photo pending if the sanitized derivative cannot be read", async () => {
+    mocks.display.mockResolvedValue(null);
+    await run(workerQueries(true, { ...firstPhoto, processed_media_ref: displayKey(itemId, versionId) }));
+    expect(mocks.display).toHaveBeenCalledWith(displayKey(itemId, versionId), expect.any(AbortSignal));
+    expect(mocks.query.mock.calls.some(([sql]) => sql.includes("insert into approvals"))).toBe(false);
+  });
 });
 
 it.each([false, true])("resolves a cleared diary without publishing it (with photo: %s)", async (withPhoto) => {
@@ -440,4 +488,93 @@ it("leaves a cleared but explicitly ambiguous diary pending for source review", 
   await approveInbox(submissionId, inboxBinding("/1111", null, rows));
   const approvals = mocks.query.mock.calls.filter(([sql]) => sql.includes("insert into approvals"));
   expect(approvals.map(([, params]) => params)).toEqual([[itemId, versionId, true, true, "manual"]]);
+});
+
+describe("approved metadata revisions", () => {
+  const published = { ...item, approval: previous };
+  const revision = { id: requestId, local_date: null, title: "新标题", caption: "新图注", diary_text: null, tags: null };
+  const pending = { ...published, pending_revision: revision };
+  const metadata = { date: null, restrictions: { site: false, chain: false, nft: false, zip: false, uncertain: false } };
+  const edit = (row: ReviewItem) => bindInboxItem(row, metadata).slice(0, 4);
+  const edits = new FormData();
+  edits.set("date", "");
+  edits.set("title", revision.title);
+  edits.set("caption", revision.caption);
+
+  it("saves only a private revision and rejects stale edits across initial approval and competing saves", async () => {
+    inbox([published]);
+    await expect(saveReviewDraft(submissionId, edit(item), edits)).rejects.toBeInstanceOf(ReviewConflict);
+    inbox([published]);
+    await saveReviewDraft(submissionId, edit(published), edits);
+    const writes = mocks.query.mock.calls.filter(([sql]) => /insert into|update (?:item|approval|job)/i.test(sql));
+    expect(writes).toHaveLength(1);
+    expect(writes[0]?.[0]).toContain("insert into review_metadata_revisions");
+    expect(writes[0]?.[1]).toEqual([itemId, versionId,
+      { local_date: item.local_date, title: item.title, caption: null, diary_text: null, tags: null },
+      { local_date: null, title: revision.title, caption: revision.caption, diary_text: null, tags: null }]);
+    inbox([pending]);
+    await expect(saveReviewDraft(submissionId, edit(published), edits)).rejects.toBeInstanceOf(ReviewConflict);
+    inbox([pending]);
+    await expect(approveInbox(submissionId, [bindInboxItem(published, metadata)])).rejects.toBeInstanceOf(ReviewConflict);
+  });
+
+  it("applies exactly the confirmed revision once and preserves original rights, approval and media", async () => {
+    const binding = [bindInboxItem(pending, metadata)];
+    inbox([pending]);
+    await approveInbox(submissionId, binding);
+    expect(mocks.query).toHaveBeenCalledWith(expect.stringContaining("set local_date=$2, diary_text=$3"), [versionId, null, null, null]);
+    expect(mocks.query).toHaveBeenCalledWith(expect.stringContaining("set title=excluded.title, caption=excluded.caption"),
+      [versionId, revision.title, revision.caption]);
+    expect(mocks.query).toHaveBeenCalledWith(expect.stringContaining("set approved_at=clock_timestamp()"), [requestId, versionId]);
+    expect(mocks.query.mock.calls.some(([sql]) => /insert into (?:approvals|item_usage_rights|jobs)|set (?:processed_media_ref|file_ref)/i.test(sql))).toBe(false);
+    mocks.query.mockClear();
+    inbox([{ ...published, approved_revision_id: requestId, draft_version: "101" }]);
+    await approveInbox(submissionId, binding);
+    expect(mocks.query.mock.calls.some(([sql]) => /insert into|set approved_at/.test(sql))).toBe(false);
+  });
+
+  it("leaves a private revision private and rejects stale, withdrawn and newly restricted approvals", async () => {
+    const privateItem = { ...pending, exclusion: "explicit", approval: { ...previous, public_view: false, published: false } };
+    inbox([privateItem]);
+    await approveInbox(submissionId, [bindInboxItem(privateItem, metadata)]);
+    expect(mocks.query.mock.calls.some(([sql]) => /insert into (?:approvals|item_usage_rights|jobs)/.test(sql))).toBe(false);
+    const binding = [bindInboxItem(pending, metadata)];
+    inbox([{ ...pending, pending_revision: { ...revision, id: secondId } }]);
+    await expect(approveInbox(submissionId, binding)).rejects.toBeInstanceOf(ReviewConflict);
+    inbox([{ ...pending, withdrawn_at: approvedAt }]);
+    await expect(approveInbox(submissionId, binding)).rejects.toBeInstanceOf(ReviewConflict);
+    inbox([pending], [{ position: 0, exclusionQuote: "不要公开" }]);
+    await expect(approveInbox(submissionId, binding)).rejects.toBeInstanceOf(ReviewConflict);
+  });
+
+  it("saves unsaved photo tags and related diary edits together before publishing the same submission", async () => {
+    const diary = { ...secondPhoto, kind: "diary", diary_text: "旧日记", tags: ["保留"] };
+    const rows = [published, diary];
+    const bindings = rows.map((row) => bindInboxItem(row, metadata));
+    const edits = [
+      { itemId, date: "", title: "新标题", caption: "新图注", tags: [" 合成标签 ", "合成标签"] },
+      { itemId: secondId, date: "", title: "", caption: "", diary: "新日记", tags: [] },
+    ];
+    inbox(rows);
+    mocks.queryRows.mockResolvedValueOnce([
+      { ...pending, pending_revision: { ...revision, tags: ["合成标签"] } },
+      { ...diary, diary_text: "新日记", tags: null, draft_version: "101" },
+    ]);
+    await saveInboxEdits(submissionId, bindings, edits, true);
+    expect(mocks.withWebsiteDb).toHaveBeenCalledOnce();
+    expect(mocks.query).toHaveBeenCalledWith(expect.stringContaining("insert into review_metadata_revisions"),
+      [itemId, versionId, expect.objectContaining({ title: published.title }), expect.objectContaining({ tags: ["合成标签"] })]);
+    expect(mocks.query).toHaveBeenCalledWith(expect.stringContaining("tags=$4::jsonb"), [secondVersion, null, "新日记", null]);
+    expect(mocks.query).toHaveBeenCalledWith(expect.stringContaining("tags=$4::jsonb"),
+      [versionId, null, null, JSON.stringify(["合成标签"])]);
+    expect(mocks.query).toHaveBeenCalledWith(expect.stringContaining("insert into approvals"), [secondId, secondVersion, true, true, "manual"]);
+  });
+
+  it("rejects a stale submission binding before writing any of its rows", async () => {
+    const edits = [{ itemId, date: "", title: "", caption: "", tags: ["新标签"] }];
+    const bindings = [published, secondPhoto].map((row) => bindInboxItem(row, metadata));
+    inbox([published, { ...secondPhoto, tags: ["来自另一个标签页"] }]);
+    await expect(saveInboxEdits(submissionId, bindings, edits, false)).rejects.toBeInstanceOf(ReviewConflict);
+    expect(mocks.query.mock.calls.some(([sql]) => /insert into|update item_versions/.test(sql))).toBe(false);
+  });
 });

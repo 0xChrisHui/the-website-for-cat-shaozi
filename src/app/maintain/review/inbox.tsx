@@ -1,15 +1,18 @@
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Table } from "@/components/ui/table";
+import type { ContentRecord } from "./row-editor";
+import { ContentViews } from "./content-views";
+import { readAutoApproval } from "@/features/review/auto-settings";
+import { ViewToolbar, Workspace } from "./workspace-controls";
+import styles from "./workspace.module.css";
 import { createPublicSampleTicket, sampleSecret } from "@/features/foundation/samples";
 import { readRealPreparation } from "@/features/review/mail-preparation";
 import { bindInboxItem, draftToken, inboxMetadata, inboxPlan } from "@/features/review/inbox-policy";
-import { canPublish, inboxPageSize, inboxStates, readInboxSubmissions, readReviewItems, type ReviewScope } from "@/features/review/store";
+import { canPublish, inboxPageSize, readInboxSubmissions, readReviewItems, type ReviewScope } from "@/features/review/store";
 import { sampleDisplayKey } from "@/features/public/media-key";
 import { withWebsiteDb } from "@/lib/supabase/database";
-import { confirmInbox, prepareSample, retryInbox, saveInbox, withdrawInbox } from "./actions";
-import { InboxButton, InboxDialog, InboxPreview, RefreshInbox } from "./inbox-controls";
+import { setAutoApproval, prepareSample, retryInbox, withdrawInbox } from "./actions";
+import { InboxButton, InboxPreview, RefreshInbox } from "./inbox-controls";
 import { inboxHref, legacyReviewHref, type InboxQuery } from "./query";
 
 const receivedTime = new Intl.DateTimeFormat("zh-CN", {
@@ -17,7 +20,7 @@ const receivedTime = new Intl.DateTimeFormat("zh-CN", {
 });
 const stateLabels = { all: "全部", pending: "待审核", approved: "已通过", withdrawn: "已撤下" };
 const messages: Record<string, string> = {
-  saved: "已保存待审。请重新打开投稿核对。",
+  saved: "已保存待审。", revised: "已保存修订，等待审核。",
   confirmed: "已确认审核。可在「已通过」查看完成的投稿。",
   conflict: "操作未保存。请核对当前版本、投稿状态和预览后重试。",
   blocked: "暂不能审核通过。请先处理投稿中的原件或预览问题。",
@@ -27,7 +30,7 @@ const messages: Record<string, string> = {
 
 export async function ReviewInbox({ scope, status, query }: { scope: ReviewScope; status?: string; query: InboxQuery }) {
   if (!scope.ready) return scope.sample ? null : <p role="status">审核数据库暂不可用。</p>;
-  const { entries, more } = await withWebsiteDb(async (db) => {
+  const { entries, more, automatic } = await withWebsiteDb(async (db) => {
     const rows = await readInboxSubmissions(db, scope, query.state, query.page, query.entry);
     const entries = [];
     for (const row of rows.slice(0, inboxPageSize)) {
@@ -35,7 +38,7 @@ export async function ReviewInbox({ scope, status, query }: { scope: ReviewScope
       const setup = await readRealPreparation(db, row.id, row.received_at);
       entries.push({ row, items, setup });
     }
-    return { entries, more: rows.length > inboxPageSize };
+    return { entries, more: rows.length > inboxPageSize, automatic: !scope.sample && await readAutoApproval(db) };
   });
   const active = entries.some(({ setup, items }) => setup.active || items.some((item) => {
     const status = setup.job(item.id, item.version_id)?.status;
@@ -58,14 +61,12 @@ export async function ReviewInbox({ scope, status, query }: { scope: ReviewScope
       (scope.sample ? item.processed_media_ref === sampleDisplayKey : setup.displayReady(item));
     const displayUrl = (item: (typeof items)[number]) => "/maintain/review/" + row.id + "/display?" +
       new URLSearchParams({ item: item.id, version: item.version_id });
-    const firstPreview = items.find(canPreview);
-    const thumbnail = firstPreview && <InboxPreview key={setup.job(firstPreview.id, firstPreview.version_id)?.updated_at ?? firstPreview.version_id}
-      src={displayUrl(firstPreview)} number={setup.photoNumber(firstPreview.position) ?? items.filter((item) =>
-        item.kind === "photo" && item.position <= firstPreview.position).length} />;
     const retryIntake = setup.failedIntakeId && !items.some((item) => item.withdrawn_at);
     const title = items.find((item) => item.title)?.title || photoCount + " 张照片";
     const timestamp = <time dateTime={row.received_at.toISOString()}>{receivedTime.format(row.received_at)}</time>;
 
+    const detailId = "submission-" + row.id;
+    const badge = <span className={styles.badge} data-state={row.state}>{stateLabels[row.state]}</span>;
     function itemDetails(item: (typeof items)[number]) {
       const photo = item.kind === "photo";
       const number = setup.photoNumber(item.position) ?? items.filter((other) =>
@@ -104,24 +105,10 @@ export async function ReviewInbox({ scope, status, query }: { scope: ReviewScope
           </form>)}
         {!draft && item.caption && <p className="whitespace-pre-wrap wrap-anywhere">{item.caption}</p>}
         {!photo && item.diary_text && <p className="whitespace-pre-wrap wrap-anywhere">{item.diary_text}</p>}
-        {draft && <form key={item.draft_version} className="grid gap-3" action={saveInbox.bind(null, query, row.id, [
-          item.id, item.version_id, item.draft_version, draftToken(item),
-        ])}>
-          <label className="grid gap-1">{label + " 日期"} <Input type="date" name="date" defaultValue={localDate ?? ""} /></label>
-          <label className="grid gap-1">{label + " 标题"} <Input name="title" defaultValue={item.title ?? ""} maxLength={200} /></label>
-          <label className="grid gap-1">{label + " 图注"} <textarea name="caption" rows={2} defaultValue={item.caption ?? ""}
-            className="w-full rounded-md border bg-background p-2" maxLength={4000} /></label>
-          {(!photo || item.id === diaryTarget) && <label className="grid gap-1">日记正文 <textarea name="diary" rows={5} defaultValue={item.diary_text ?? ""}
-            className="w-full rounded-md border bg-background p-2" maxLength={64000} /></label>}
-          {photo && item.id === diaryTarget && <p className="text-sm">补写的日记仅在后台可见。</p>}
-          <InboxButton label="保存待审" pendingLabel="正在保存…" />
-        </form>}
+        {photo && item.id === diaryTarget && <p className="text-sm">补写的日记仅在后台可见。</p>}
       </li>;
     }
 
-    const confirm = row.state === "pending" && <form action={confirmInbox.bind(null, query, row.id, bindings)}>
-      <InboxButton label="审核通过" pendingLabel="正在批准…" />
-    </form>;
     const actions = <div className="space-y-2">
       {blocked && <p>{setup.active ? "正在接收原件并准备私有预览…" : setup.reason || "部分原件或预览准备失败。"}</p>}
       {retryIntake && <form action={retryInbox.bind(null, query, row.id, undefined)}>
@@ -130,16 +117,6 @@ export async function ReviewInbox({ scope, status, query }: { scope: ReviewScope
       </form>}
       {live.some((item) => item.exclusion === "ambiguous" || metadata(item).restrictions.uncertain) &&
         <p>部分条目的用途需核对。</p>}
-      <InboxDialog title={title} closeOnApproval={status === "confirmed"}>
-        {notice && <p role="status">{notice}</p>}
-        {row.original_text && <section aria-label="投稿原文" className="space-y-2">
-          <h3 className="font-medium">投稿原文</h3>
-          <p className="whitespace-pre-wrap wrap-anywhere">{row.original_text}</p>
-        </section>}
-        {items.length > 0 ? <ul className="space-y-3">{items.map(itemDetails)}</ul> : <p>暂无可核对的条目。</p>}
-        {confirm}
-      </InboxDialog>
-      {confirm}
       {live.some((item) => item.approval) && <form action={withdrawInbox.bind(null, query, row.id)}>
         <InboxButton label={scope.sample ? "撤下" : "撤下投稿"} pendingLabel="正在撤下…" />
       </form>}
@@ -149,45 +126,50 @@ export async function ReviewInbox({ scope, status, query }: { scope: ReviewScope
         </Link></p>}
       {scope.sample && row.state === "pending" && <Link className="text-sm underline" href={legacyReviewHref(row.id)}>待审核 · 样本详情</Link>}
     </div>;
-    return { id: "submission-" + row.id, title, timestamp, thumbnail, state: stateLabels[row.state], actions };
+    const record: ContentRecord = { id: row.id, title, received: row.received_at.toISOString(), state: row.state,
+      contentDate: items.find((item) => item.local_date)?.local_date ?? null, bindings, items: items.map((item, index) => {
+        const photo = item.kind === "photo";
+        const number = setup.photoNumber(item.position) ?? items.slice(0, index + 1).filter((other) => other.kind === "photo").length;
+        const copy = item.pending_revision ?? item;
+        const replacement = item.pending_replacement_id ?? item.approved_replacement_id;
+        const editable = !item.withdrawn_at && Boolean(item.approval || !item.historical_approval);
+        const replaceable = photo && editable && item.exclusion === "none" && !metadata(item).restrictions.uncertain;
+        return { id: item.id, version: item.version_id, token: draftToken(item), photo, number,
+          label: photo ? "照片 " + number : "日记", date: copy.local_date ?? "", title: copy.title ?? "",
+          caption: copy.caption ?? "", tags: (copy.tags ?? []).join("，"), tagValues: copy.tags ?? [], diary: copy.diary_text ?? "",
+          hasDiary: !photo || item.id === diaryTarget, editable, replaceable,
+          preview: replaceable && replacement ? "/maintain/review/" + row.id + "/replacement?" +
+            new URLSearchParams({ item: item.id, version: item.version_id, id: replacement }) : canPreview(item) ? displayUrl(item) : null };
+      }) };
+    const detail = <article id={detailId} key={row.id} className={styles.detail} aria-labelledby={detailId + "-title"}>
+      <header><div><h3 id={detailId + "-title"}>{title}</h3><p>收件于 {timestamp}</p></div>{badge}</header>
+      {row.original_text && <section aria-label="投稿原文" className={styles.original}>
+        <h4>投稿原文</h4><p className="whitespace-pre-wrap wrap-anywhere">{row.original_text}</p>
+      </section>}
+      {items.length > 0 ? <ul className={styles.attachments}>{items.map(itemDetails)}</ul> : <p>暂无可核对的条目。</p>}
+      {actions}
+    </article>;
+    return { record, detail };
   }
 
   const rows = entries.map(content);
-  return <section className="group space-y-4" aria-labelledby="inbox-heading">
+  return <Workspace><section className={styles.inbox} aria-labelledby="inbox-heading">
     {active && <RefreshInbox />}
-    <h2 id="inbox-heading" className="sr-only">投稿列表</h2>
-    <nav aria-label="投稿状态" className="flex flex-wrap gap-3">
-      <form action="/maintain" method="get" className="flex flex-wrap gap-3">
-        <input type="hidden" name="view" value={query.view} />
-        <input type="hidden" name="inboxPage" value="1" />
-        {inboxStates.map((state) => <button key={state} type="submit" name="state" value={state}
-          className={state === query.state && !query.entry ? "min-h-10 rounded border px-3 font-semibold" : "min-h-10 rounded border px-3"}
-          aria-current={state === query.state && !query.entry ? "page" : undefined}>{stateLabels[state]}</button>)}
-      </form>
-    </nav>
-    <nav aria-label="投稿视图" className="flex gap-3">
-      <Link aria-current={query.view === "album" ? "page" : undefined} className={query.view === "album" ? "font-semibold underline" : "underline"}
-        href={inboxHref({ ...query, view: "album" })}>画册</Link>
-      <Link aria-current={query.view === "table" ? "page" : undefined} className={query.view === "table" ? "font-semibold underline" : "underline"}
-        href={inboxHref({ ...query, view: "table" })}>表格</Link>
-    </nav>
-    {notice && <p className="group-has-[dialog[open]]:hidden" role="status">{notice}</p>}
-    {rows.length === 0 ? <p>{query.entry ? "暂无可查看的投稿。" : query.state === "all" ? "暂无投稿。" : "暂无" + stateLabels[query.state] + "投稿。"}</p>
-      : query.view === "table" ? <div className="overflow-auto">
-        <Table>
-          <thead><tr><th scope="col">投稿</th><th scope="col">状态</th><th scope="col">操作</th></tr></thead>
-          <tbody>{rows.map((entry) => <tr key={entry.id} id={entry.id} className="border-t align-top">
-            <th scope="row" className="py-3 pr-3 wrap-anywhere"><div className="w-16">{entry.thumbnail}</div>{entry.title}<div className="font-normal">{entry.timestamp}</div></th>
-            <td className="py-3 pr-3">{entry.state}</td><td className="py-3">{entry.actions}</td>
-          </tr>)}</tbody>
-        </Table>
-      </div> : <ul className="grid gap-3 sm:grid-cols-2">{rows.map((entry) =>
-        <li key={entry.id} id={entry.id} className="min-w-0 space-y-2 rounded-lg border p-4 wrap-anywhere">
-          {entry.thumbnail}
-          <h3 className="font-semibold">{entry.title}</h3>
-          <p className="text-sm">{entry.timestamp} · {entry.state}</p>
-          {entry.actions}
-        </li>)}</ul>}
+    <div className={styles.sectionHead}><h2 id="inbox-heading">投稿列表</h2>
+      {rows.length > 0 && <a href="#record-details">查看投稿详情 ↓</a>}
+    </div>
+    <div className={styles.tools}><ViewToolbar query={query} />
+      {scope.sample ? <span className={styles.sampleSwitch} title="请用维护者账号更改全站自动审批">
+        自动审批 · 样本只读</span> : <form action={setAutoApproval.bind(null, query, !automatic)}>
+        <button type="submit" role="switch" aria-label="自动审批" aria-checked={Boolean(automatic)}
+          disabled={!automatic && !scope.sender} className={styles.autoSwitch}>
+          自动审批 · {automatic ? "开" : "关"}
+        </button>
+      </form>}
+    </div>
+    {notice && <p className={styles.feedback} role="status">{notice}</p>}
+    {rows.length === 0 ? <p className={styles.empty}>{query.entry ? "暂无可查看的投稿。" : query.state === "all" ? "暂无投稿。" : "暂无" + stateLabels[query.state] + "投稿。"}</p>
+      : <ContentViews query={query} records={rows.map(({ record }) => record)} />}
     {scope.sample && !rows.length && query.state === "all" && !query.entry && <form action={prepareSample}>
       <Button type="submit">准备审核样本</Button>
     </form>}
@@ -195,5 +177,9 @@ export async function ReviewInbox({ scope, status, query }: { scope: ReviewScope
       {query.page > 1 && <Link className="underline" href={inboxHref({ ...query, page: query.page - 1 })}>较新投稿</Link>}
       {more && <Link className="underline" href={inboxHref({ ...query, page: query.page + 1 })}>较早投稿</Link>}
     </nav>}
-  </section>;
+    {rows.length > 0 && <section id="record-details" className={styles.records} aria-label="投稿详情">
+      <div className={styles.sectionHead}><h2>投稿详情</h2><a href="#inbox-heading">返回列表 ↑</a></div>
+      {rows.map((entry) => entry.detail)}
+    </section>}
+  </section></Workspace>;
 }

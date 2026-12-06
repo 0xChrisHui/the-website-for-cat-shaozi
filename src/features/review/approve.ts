@@ -6,12 +6,15 @@ import { readSiteEnv } from "@/lib/env";
 import { approvalSchema, reviewDecisionSchema, type ApprovalSnapshot, type ReviewDecision } from "@/lib/contracts/review";
 import { withWebsiteDb } from "@/lib/supabase/database";
 import { z } from "zod";
+import type { PoolClient } from "pg";
 import { displayKey, sampleDisplayKey } from "@/features/public/media-key";
 import { readRealPreparation, readReviewBlob } from "./mail-preparation";
 import { draftToken, inboxMetadata, inboxPlan } from "./inbox-policy";
 import { writeInboxApproval } from "./inbox-write";
+import { approveMetadataRevision } from "./metadata-revision";
+import { approvePhotoReplacement } from "./photo-replacement";
 import { testPhotoReview } from "./photo-decision";
-import { canPublish, findSubmission, readReviewItems, reviewScope } from "./store";
+import { canPublish, findSubmission, readReviewItems, reviewScope, type ReviewItem } from "./store";
 
 export class ReviewConflict extends Error {}
 export class ReviewPreparationRequired extends ReviewConflict {}
@@ -85,7 +88,8 @@ export async function approveSubmission(input: ReviewDecision, bindings?: unknow
   }));
 }
 
-const inboxBinding = z.array(z.tuple([...draftFields, z.string().regex(/^(?:\d{4}-\d{2}-\d{2})?\/[01]{4}$/).nullable()])).min(1).max(101);
+const inboxDecision = z.union([z.uuid(), z.string().regex(/^(?:\d{4}-\d{2}-\d{2})?\/[01]{4}$/)]).nullable();
+export const inboxBinding = z.array(z.tuple([...draftFields, inboxDecision])).min(1).max(101);
 
 export async function approveInbox(submissionId: string, binding: unknown) {
   const scope = await reviewScope();
@@ -97,47 +101,80 @@ export async function approveInbox(submissionId: string, binding: unknown) {
     const submission = await findSubmission(db, scope, submissionId, true);
     if (!submission) throw new ReviewConflict();
     const current = await readReviewItems(db, submissionId, true);
-    const items = current.filter((item) => !item.withdrawn_at);
-    if (items.length !== versions.length || items.some((item, index) =>
-      versions[index]?.[0] !== item.id || versions[index]?.[1] !== item.version_id ||
-      versions[index]?.[2] !== item.draft_version)) throw new ReviewConflict();
-
     const setup = await readRealPreparation(db, submissionId, submission.received_at);
-    if (setup.active || setup.status === "needs_attention" || setup.missingPhotos(current)) throw new ReviewPreparationRequired();
-
-    let replayed = false;
-    const plans = items.flatMap((item, index) => {
-      const [, , , token, snapshot] = versions[index]!;
-      if (item.approval) {
-        if (snapshot === null) {
-          if (token !== draftToken(item)) throw new ReviewConflict();
-          return [];
-        }
-        const [date, flags] = snapshot.split("/");
-        if (item.approval.source !== "manual" || item.approval.arweave || item.approval.nft ||
-            item.approval.public_view !== (flags?.[0] === "1") ||
-            item.approval.private_export !== (flags?.[1] === "1") ||
-            (item.local_date ?? "") !== date) throw new ReviewConflict();
-        replayed = true;
-        return [];
-      }
-
-      const metadata = inboxMetadata(item, setup.metadata(item.position), setup.found);
-      const plan = inboxPlan(item, metadata);
-      if (token !== draftToken(item) || (plan?.snapshot ?? null) !== snapshot) throw new ReviewConflict();
-      return plan ? [{ item, plan }] : [];
-    });
-    if (!plans.length && !replayed) throw new ReviewConflict();
-
-    for (const { item, plan } of plans) {
-      if ((plan.publicView || plan.privateExport) && item.kind === "photo" && item.exclusion === "none") {
-        const ready = sample ? item.processed_media_ref === sampleDisplayKey : setup.displayReady(item) &&
-          await readReviewBlob(displayKey(item.id, item.version_id)).catch(() => null);
-        if (!ready) throw new ReviewPreparationRequired();
-      }
-    }
-    for (const { item, plan } of plans) await writeInboxApproval(db, item, plan, sample);
-    const exportChanged = plans.some(({ plan }) => plan.privateExport);
+    const exportChanged = await approveLockedInbox(db, current, setup, versions, sample);
     return { value: undefined, exportChanged };
   }));
+}
+
+export async function approveLockedInbox(db: PoolClient, current: ReviewItem[], setup: Awaited<ReturnType<typeof readRealPreparation>>,
+  versions: z.infer<typeof inboxBinding>, sample: boolean,
+) {
+  const items = current.filter((item) => !item.withdrawn_at);
+  if (items.length !== versions.length || items.some((item, index) =>
+    versions[index]?.[0] !== item.id || versions[index]?.[1] !== item.version_id)) throw new ReviewConflict();
+
+  if (setup.active || setup.status === "needs_attention" || setup.missingPhotos(current)) throw new ReviewPreparationRequired();
+
+  let replayed = false;
+  const revisions: ReviewItem[] = [];
+  const plans = items.flatMap((item, index) => {
+    const [, , version, token, snapshot] = versions[index]!;
+    if (item.approval && !item.pending_revision && !item.pending_replacement_id && snapshot &&
+        (snapshot === item.approved_revision_id || snapshot === item.approved_replacement_id)) {
+      replayed = true;
+      return [];
+    }
+    if (version !== item.draft_version) throw new ReviewConflict();
+    if (item.approval && (item.pending_revision || item.pending_replacement_id)) {
+      const approval = item.approval;
+      const proposedBody = (item.pending_revision ?? item).diary_text;
+      if (token !== draftToken(item) || snapshot !== (item.pending_revision?.id ?? item.pending_replacement_id)) throw new ReviewConflict();
+      const { restrictions } = inboxMetadata(item, setup.metadata(item.position), setup.found);
+      if (item.exclusion === "ambiguous" || restrictions.uncertain ||
+          (approval.published && (!canPublish({ ...item, diary_text: proposedBody }, sample) || restrictions.site)) ||
+          (approval.private_export && (!item.rights?.private_export || restrictions.zip ||
+            (item.kind === "diary" && !proposedBody?.trim())))) throw new ReviewConflict();
+      revisions.push(item);
+      return [];
+    }
+    if (item.approval) {
+      if (snapshot === null) {
+        if (token !== draftToken(item)) throw new ReviewConflict();
+        return [];
+      }
+      const [date, flags] = snapshot.split("/");
+      if (item.approval.source !== "manual" || item.approval.arweave || item.approval.nft ||
+          item.approval.public_view !== (flags?.[0] === "1") ||
+          item.approval.private_export !== (flags?.[1] === "1") ||
+          (item.local_date ?? "") !== date) throw new ReviewConflict();
+      replayed = true;
+      return [];
+    }
+
+    const metadata = inboxMetadata(item, setup.metadata(item.position), setup.found);
+    const plan = inboxPlan(item, metadata);
+    if (token !== draftToken(item) || (plan?.snapshot ?? null) !== snapshot) throw new ReviewConflict();
+    return plan ? [{ item, plan }] : [];
+  });
+  if (!plans.length && !revisions.length && !replayed) throw new ReviewConflict();
+
+  for (const { item, plan } of plans) {
+    if ((plan.publicView || plan.privateExport) && item.kind === "photo" && item.exclusion === "none") {
+      const ready = sample ? item.processed_media_ref === sampleDisplayKey : setup.displayReady(item) &&
+        await readReviewBlob(displayKey(item.id, item.version_id)).catch(() => null);
+      if (!ready) throw new ReviewPreparationRequired();
+    }
+  }
+  for (const { item, plan } of plans) {
+    await writeInboxApproval(db, item, plan, sample);
+    if (item.pending_replacement_id && !await approvePhotoReplacement(db, item)) throw new ReviewConflict();
+  }
+  for (const item of revisions) {
+    if (item.pending_revision && !await approveMetadataRevision(db, item, item.pending_revision)) throw new ReviewConflict();
+    if (item.pending_replacement_id && !await approvePhotoReplacement(db, item)) throw new ReviewConflict();
+  }
+  const exportChanged = plans.some(({ plan }) => plan.privateExport) ||
+    revisions.some((item) => item.pending_revision && item.approval?.private_export);
+  return exportChanged;
 }

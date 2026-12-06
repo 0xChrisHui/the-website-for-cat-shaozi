@@ -6,7 +6,7 @@ import type { ReviewItem } from "./review-rows";
 type Plan = NonNullable<ReturnType<typeof inboxPlan>>;
 
 export async function writeInboxApproval(db: PoolClient, item: ReviewItem, plan: Plan,
-  sample: boolean,
+  sample: boolean, source: "manual" | "automatic" = "manual",
 ) {
   const { publicView, privateExport, arweave, nft } = plan;
   if (!sample && (publicView || privateExport) && item.kind === "photo" && item.exclusion === "none") {
@@ -25,5 +25,5 @@ export async function writeInboxApproval(db: PoolClient, item: ReviewItem, plan:
   await db.query(`
     insert into approvals (item_id,version_id,source,published,public_view,private_export)
     values ($1,$2,$5,$3,$3,$4)
-  `, [...values, "manual"]);
+  `, [...values, source]);
 }
