@@ -20,9 +20,10 @@ export default async function Home() {
           <figcaption className="bg-muted px-4 py-2 text-sm text-muted-foreground">预览样片</figcaption>
         </figure>
       )}
-      <Link href="/timeline" className="inline-block rounded bg-primary px-4 py-2 text-primary-foreground">
-        时间线
-      </Link>
+      <nav aria-label="纪念内容" className="flex flex-wrap gap-3">
+        <Link href="/photos" className="inline-block rounded bg-primary px-4 py-2 text-primary-foreground">照片</Link>
+        <Link href="/timeline" className="inline-block rounded border px-4 py-2">时间线</Link>
+      </nav>
     </section>
   );
 }

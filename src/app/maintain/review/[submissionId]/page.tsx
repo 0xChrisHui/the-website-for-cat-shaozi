@@ -6,41 +6,51 @@ import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { createPublicSampleTicket, sampleSecret } from "@/features/foundation/samples";
 import { readPhotoSettings } from "@/features/foundation/photo-approval";
+import { draftToken } from "@/features/review/inbox-policy";
 import { readRealPreparation } from "@/features/review/mail-preparation";
 import { realPreparationEnabled } from "@/features/review/real-preparation";
 import { testPhotoReview } from "@/features/review/photo-decision";
 import { readSiteEnv } from "@/lib/env";
 import { canPublish, findSubmission, readReviewItems, reviewScope } from "@/features/review/store";
 import { withWebsiteDb } from "@/lib/supabase/database";
+import { inboxHref, readInboxQuery, type InboxSearch } from "../query";
 import { confirmReview, prepareRealItem, saveRealItem, withdrawReview } from "../actions";
 
 export default async function ReviewDetail({ params, searchParams }: {
   params: Promise<{ submissionId: string }>;
-  searchParams: Promise<{ status?: string }>;
+  searchParams: Promise<InboxSearch>;
 }) {
   const scope = await reviewScope();
   if (!scope) redirect("/maintain/login");
   const { submissionId } = await params;
   if (!scope.ready || !z.uuid().safeParse(submissionId).success) notFound();
 
+  const search = await searchParams;
   const testPhoto = testPhotoReview(readSiteEnv().environment, scope.sample);
   const detail = await withWebsiteDb(async (db) => {
     const submission = await findSubmission(db, scope, submissionId);
     if (!submission) return null;
     const items = await readReviewItems(db, submissionId);
-    const archival = testPhoto && submission.sender_hash === scope.sender &&
+    if (search.specialized !== "1" || (!scope.sample && !testPhoto)) {
+      const state = items.length && items.every((item) => item.withdrawn_at) ? "all"
+        : items.length && items.every((item) => item.approval || item.withdrawn_at) ? "approved" : "pending";
+      return { workspace: inboxHref({ ...readInboxQuery(search), state, entry: submissionId }, undefined,
+        "submission-" + submissionId) };
+    }
+    const archival = testPhoto &&
       items.some((item) => !item.approval && item.kind === "photo" && item.rights?.arweave && canPublish(item, false));
     const recipientVersion = archival ? (await readPhotoSettings(db))?.recipientVersion : null;
-    const setup = realPreparationEnabled(scope, submission.sender_hash)
+    const setup = realPreparationEnabled(scope)
       ? await readRealPreparation(db, submissionId, submission.received_at) : null;
-    return { submission, items, recipientVersion, setup };
+    return { items, recipientVersion, setup };
   });
   if (!detail) notFound();
 
-  const { status } = await searchParams;
-  const { submission, items, recipientVersion, setup } = detail;
-  const senderAllowed = Boolean(scope.sender && submission.sender_hash === scope.sender);
-  const pending = senderAllowed && items.some((item) => !item.approval && !item.withdrawn_at);
+  if ("workspace" in detail && detail.workspace !== undefined) redirect(detail.workspace);
+  if (!detail.items) notFound();
+  const { status } = search;
+  const { items, recipientVersion, setup } = detail;
+  const pending = items.some((item) => !item.approval && !item.withdrawn_at);
   const secret = sampleSecret();
   const publicLink = scope.sample && secret && items.some((item) =>
     item.approval?.published && canPublish(item, true))
@@ -55,7 +65,6 @@ export default async function ReviewDetail({ params, searchParams }: {
     {status === "setup-saved" && <p role="status">已保存日期和用途授权。请另行确认审核。</p>}
     {status === "setup-conflict" && <p role="status">准备未保存。请核对当前版本、授权和展示副本。</p>}
     {status === "preparing" && <p role="status">已请求准备展示副本。请刷新查看进度。</p>}
-    {!senderAllowed && <p>发件人未通过校验。</p>}
     {setup && <section aria-label="测试投稿准备" className="space-y-4">
       {items.filter((item) => !item.approval && !item.withdrawn_at).map((item) => {
         const metadata = setup.metadata(item.position);
@@ -74,8 +83,9 @@ export default async function ReviewDetail({ params, searchParams }: {
                   <Button type="submit">{job ? "重试准备展示副本" : "准备展示副本"}</Button>
                 </form>}
             </>}
-            <form className="space-y-2" action={saveRealItem.bind(null, submissionId, item.id, item.version_id)}>
-              <label className="block">条目日期 <input type="date" name="date" required defaultValue={item.local_date ?? metadata.date ?? ""} /></label>
+            <form className="space-y-2" action={saveRealItem.bind(null, submissionId, item.id, item.version_id,
+              [item.id, item.version_id, item.review_revision, draftToken(item)])}>
+              <label className="block">条目日期 <input type="date" name="date" defaultValue={item.local_date ?? (item.review_revision === 0 ? metadata.date : null) ?? ""} /></label>
               <p>只勾选投稿者已明确许可的用途。</p>
               <label className="block"><input type="checkbox" name="site" disabled={metadata.restrictions.site || (photo && !ready)} defaultChecked={!metadata.restrictions.site && item.rights?.public_view} /> 允许站内发布</label>
               <label className="block"><input type="checkbox" name="zip" disabled={metadata.restrictions.zip || (photo && !ready)} defaultChecked={!metadata.restrictions.zip && item.rights?.private_export} /> 允许纳入私有 ZIP</label>
@@ -89,11 +99,12 @@ export default async function ReviewDetail({ params, searchParams }: {
         </fieldset>;
       })}
     </section>}
-    <form className="space-y-4" action={confirmReview.bind(null, submissionId, randomUUID())}>
+    <form className="space-y-4" action={confirmReview.bind(null, submissionId, randomUUID(), items.map((item) =>
+      [item.id, item.version_id, item.review_revision, draftToken(item)]))}>
       {pending && <p>{setup ? "先选择本次审核的条目，再选择是否站内发布。其余条目继续待审核。" : "逐项选择是否站内发布。未勾选的条目将保持私有。"}</p>}
       {items.map((item) => {
         const restrictions = setup?.metadata(item.position).restrictions;
-        const editable = senderAllowed && !item.approval && !item.withdrawn_at && !item.historical_approval && !restrictions?.uncertain;
+        const editable = !item.approval && !item.withdrawn_at && !item.historical_approval && !restrictions?.uncertain;
         const publishable = canPublish(item, Boolean(scope.sample));
         return <fieldset className="space-y-2 rounded border p-4" key={item.id}>
           <legend>{item.title || (item.kind === "photo" ? "照片" : "日记")} · {item.position + 1}</legend>
@@ -105,7 +116,7 @@ export default async function ReviewDetail({ params, searchParams }: {
               {setup ? <label className="block"><input type="checkbox" name="item" value={item.id + "/" + item.version_id} /> 本次确认此条目</label>
                 : <input type="hidden" name="item" value={item.id + "/" + item.version_id} />}
               {publishable && !restrictions?.site ? <label><input type="checkbox" name={"public-" + item.id} /> 站内发布</label>
-                : <p>当前条目缺少发布授权、日期或展示内容。</p>}
+                : <p>当前条目缺少发布授权或展示内容。</p>}
               {testPhoto && publishable && !restrictions?.chain && !restrictions?.site && item.kind === "photo" && item.rights?.arweave && <label className="block">
                 测试永久操作（须勾选站内发布）{" "}
                 <select className="rounded border bg-background p-1" name={"test-photo-" + item.id}>

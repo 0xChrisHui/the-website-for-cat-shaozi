@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { readPublishedTimeline } from "./timeline";
+import { readPublishedTimeline, readPublishedView } from "./timeline";
 import { readTimelineView } from "./sample-content";
 
 vi.mock("server-only", () => ({}));
@@ -72,7 +72,6 @@ describe("public timeline", () => {
     { withdrawn_at: "2026-11-25T00:00:00Z" },
     { exclusion: "explicit" },
     { exclusion: "ambiguous" },
-    { local_date: null },
   ])("omits rows with %o", async (change) => {
     queryRows.mockResolvedValue([{ ...approved, ...change }]);
     expect(await readPublishedTimeline()).toEqual([]);
@@ -84,9 +83,21 @@ describe("public timeline", () => {
     expect((await readPublishedTimeline()).map((item) => item.itemId)).toEqual([approved.item_id, next.item_id]);
     expect(queryRows).toHaveBeenCalledWith(
       expect.anything(),
-      expect.stringMatching(/order by v\.local_date desc, i\.position asc, s\.received_at asc, i\.id asc\s+limit \$2/),
+      expect.stringMatching(/order by v\.local_date desc nulls last, i\.position asc, s\.received_at asc, i\.id asc\s+limit \$2/),
       ["stage0-grok", 100],
     );
+  });
+
+  it("uses approval order for photos and resolves undated media through the same projection", async () => {
+    const key = "memorial/display/" + approved.item_id + "/" + approved.current_version_id;
+    queryRows.mockResolvedValue([{ ...approved, local_date: null, processed_media_ref: key }]);
+    const photo = { itemId: approved.item_id, localDate: null, publicMediaRef: "/api/media/" + approved.item_id };
+    expect((await readPublishedView(undefined, true)).items).toMatchObject([photo]);
+    expect(queryRows).toHaveBeenCalledWith(expect.anything(), expect.stringContaining("order by a.approved_at desc, i.id desc"),
+      ["stage0-grok", 100]);
+    expect((await readPublishedView(approved.item_id)).items).toMatchObject([photo]);
+    expect(queryRows).toHaveBeenCalledWith(expect.anything(), expect.not.stringContaining("v.local_date is not null"),
+      ["stage0-grok", 1, approved.item_id]);
   });
 
   it.each([

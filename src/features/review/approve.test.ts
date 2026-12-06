@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { approveInbox, approveSubmission, ReviewConflict } from "./approve";
+import { approveInbox, approveSubmission, ReviewConflict, ReviewPreparationRequired } from "./approve";
+import { draftToken } from "./inbox-policy";
+import { saveReviewDraft } from "./draft";
+import { createAutoApprover } from "./auto-approve";
 import { readReviewForm, testPhotoReview } from "./photo-decision";
 import { withdrawSubmission } from "./withdraw";
 import { displayKey } from "@/features/public/media-key";
@@ -47,7 +50,7 @@ const decision = { itemId, versionId, publicView: true, arweave: false, nft: fal
 const input = { submissionId, requestId, decisions: [decision] };
 const item: ReviewItem = {
   id: itemId, kind: "photo", position: 0, exclusion: "none", withdrawn_at: null,
-  version_id: versionId, version_number: 1, historical_approval: false, local_date: "2026-01-02", diary_text: null, title: "合成授权照片",
+  version_id: versionId, version_number: 1, historical_approval: false, review_revision: 0, caption: null, local_date: "2026-01-02", diary_text: null, title: "合成授权照片",
   processed_media_ref: displayKey(itemId, versionId),
   rights: { public_view: true, private_export: false, arweave: false, nft: false },
   approval: null,
@@ -166,8 +169,8 @@ describe("manual confirmation", () => {
     expect(mocks.query.mock.calls.some(([sql]) => sql.includes("insert into approvals"))).toBe(false);
   });
 
-  it("does not approve an unknown sender or request any permanent work", async () => {
-    mocks.queryRows.mockResolvedValueOnce([{ sender_hash: "2".repeat(64) }]);
+  it("rejects an out-of-scope submission and an unauthorized permanent operation", async () => {
+    mocks.queryRows.mockResolvedValueOnce([]);
     await expect(approveSubmission(input)).rejects.toBeInstanceOf(ReviewConflict);
     current(item);
     await expect(approveSubmission({ ...input, decisions: [{ ...decision, arweave: true }] }))
@@ -197,19 +200,21 @@ const secondId = "00000000-0000-4000-8000-000000000005";
 const secondVersion = "00000000-0000-4000-8000-000000000006";
 const firstPhoto = { ...item, version_number: 1, rights: null, local_date: null, processed_media_ref: null };
 const secondPhoto = { ...firstPhoto, id: secondId, version_id: secondVersion, position: 3 };
-function inboxBinding(first: string | null = "2026-01-02/1111", second: string | null = "2026-01-02/1111") {
-  return [[itemId, versionId, first], [secondId, secondVersion, second]];
+function inboxBinding(first: string | null = "/1111", second: string | null = "/1111",
+  rows: ReviewItem[] = [firstPhoto, secondPhoto],
+) {
+  return rows.map((row, index) => [row.id, row.version_id, row.review_revision, draftToken(row), index === 0 ? first : second]);
 }
 const received = new Date("2026-01-01T17:00:00Z");
 
-function inbox(items: ReviewItem[], hints: { position: number; exclusionQuote: string }[] = [], sender = "1".repeat(64)) {
+function inbox(items: ReviewItem[], hints: { position: number; exclusionQuote: string }[] = [], sender = "1".repeat(64), status = "done") {
   mocks.queryRows.mockResolvedValueOnce([{ sender_hash: sender, received_at: received }]).mockResolvedValueOnce(items);
   mocks.query.mockImplementation(async (sql: string) => ({
     rowCount: 1,
     rows: sql.includes("as hints") ? [{
       hints: { commonDateHint: "invalid", items: hints },
-      positions: [{ position: 0 }, { position: 3 }],
-      automatic_display: true, status: "done",
+      positions: items.filter((item) => item.kind === "photo").map(({ position }) => ({ position })),
+      automatic_display: true, status,
     }] : [],
   }));
   mocks.display.mockResolvedValue(Buffer.from("synthetic validated derivative"));
@@ -219,11 +224,11 @@ describe("one-click inbox approval", () => {
   it("approves both exact previews, records no-chain rights only on the second, and replays without writes", async () => {
     const hints = [{ position: 3, exclusionQuote: "第 2 张不要上链" }];
     inbox([firstPhoto, secondPhoto], hints);
-    await approveInbox(submissionId, inboxBinding("2026-01-02/1111", "2026-01-02/1100"));
+    await approveInbox(submissionId, inboxBinding("/1111", "/1100"));
     expect(mocks.display.mock.calls.map(([key]) => key)).toEqual([
       displayKey(itemId, versionId), displayKey(secondId, secondVersion),
     ]);
-    expect(mocks.query).toHaveBeenCalledWith(expect.stringContaining("set local_date"), [versionId, "2026-01-02"]);
+    expect(mocks.query.mock.calls.some(([sql]) => sql.includes("set local_date"))).toBe(false);
     const writes = mocks.query.mock.calls.filter(([sql]) => sql.includes("insert into item_usage_rights"));
     expect(writes.map(([, params]) => params)).toEqual([
       [itemId, true, true, true, true], [secondId, true, true, false, false],
@@ -237,19 +242,20 @@ describe("one-click inbox approval", () => {
 
     mocks.query.mockClear();
     inbox([
-      { ...firstPhoto, approval: previous },
-      { ...secondPhoto, approval: { ...previous, item_id: secondId, version_id: secondVersion } },
+      { ...firstPhoto, approval: { ...previous, private_export: true } },
+      { ...secondPhoto, approval: { ...previous, private_export: true, item_id: secondId, version_id: secondVersion } },
     ], hints);
-    await approveInbox(submissionId, inboxBinding("2026-01-02/1111", "2026-01-02/1100"));
+    await approveInbox(submissionId, inboxBinding("/1111", "/1100"));
     expect(mocks.query.mock.calls.some(([sql]) => sql.includes("insert into") || sql.includes("update current_export"))).toBe(false);
   });
 
   it("honors separate site and ZIP restrictions and intersects saved overrides", async () => {
-    inbox([
+    const rows = [
       { ...firstPhoto, rights: { public_view: true, private_export: true, arweave: false, nft: false } },
       secondPhoto,
-    ], [{ position: 0, exclusionQuote: "不要公开" }, { position: 3, exclusionQuote: "Do not include this in the ZIP." }]);
-    await approveInbox(submissionId, inboxBinding("2026-01-02/0100", "2026-01-02/1011"));
+    ];
+    inbox(rows, [{ position: 0, exclusionQuote: "不要公开" }, { position: 3, exclusionQuote: "Do not include this in the ZIP." }]);
+    await approveInbox(submissionId, inboxBinding("/0100", "/1011", rows));
     const writes = mocks.query.mock.calls.filter(([sql]) => sql.includes("insert into item_usage_rights"));
     expect(writes.map(([, params]) => params)).toEqual([
       [itemId, false, true, false, false], [secondId, true, false, true, true],
@@ -257,8 +263,9 @@ describe("one-click inbox approval", () => {
   });
 
   it("leaves ambiguous, historically approved, and previously approved items untouched", async () => {
-    inbox([{ ...firstPhoto, historical_approval: true }, secondPhoto], [{ position: 3, exclusionQuote: "请先别用" }]);
-    await expect(approveInbox(submissionId, inboxBinding(null, null))).rejects.toBeInstanceOf(ReviewConflict);
+    const rows = [{ ...firstPhoto, historical_approval: true }, secondPhoto];
+    inbox(rows, [{ position: 3, exclusionQuote: "请先别用" }]);
+    await expect(approveInbox(submissionId, inboxBinding(null, null, rows))).rejects.toBeInstanceOf(ReviewConflict);
     expect(mocks.query.mock.calls.some(([sql]) => sql.includes("insert into"))).toBe(false);
   });
 
@@ -271,13 +278,15 @@ describe("one-click inbox approval", () => {
     expect(mocks.display).not.toHaveBeenCalled();
   });
 
-  it("rejects unauthorized sessions and a mismatching sender", async () => {
+  it("checks session and submission scope independently of intake fingerprints", async () => {
     mocks.requireMaintainer.mockResolvedValueOnce(null);
     await expect(approveInbox(submissionId, inboxBinding())).rejects.toBeInstanceOf(ReviewConflict);
     expect(mocks.withWebsiteDb).not.toHaveBeenCalled();
-    inbox([firstPhoto, secondPhoto], [], "2".repeat(64));
+    mocks.queryRows.mockResolvedValueOnce([]);
     await expect(approveInbox(submissionId, inboxBinding())).rejects.toBeInstanceOf(ReviewConflict);
     expect(mocks.display).not.toHaveBeenCalled();
+    inbox([firstPhoto, secondPhoto], [], "2".repeat(64));
+    await expect(approveInbox(submissionId, inboxBinding())).resolves.toBeUndefined();
   });
 
   it("rejects approval if the exact derivative cannot be read", async () => {
@@ -297,11 +306,12 @@ describe("one-click inbox approval", () => {
 });
 
 it("uses eligible diary destinations and preserves already granted private ZIP on a legacy excluded photo", async () => {
-  inbox([
+  const rows = [
     { ...firstPhoto, kind: "diary", diary_text: "合成日记", local_date: "2026-01-01" },
     { ...secondPhoto, exclusion: "explicit", rights: { public_view: true, private_export: true, arweave: true, nft: true } },
-  ]);
-  await approveInbox(submissionId, inboxBinding("2026-01-01/1100", "2026-01-02/0100"));
+  ];
+  inbox(rows);
+  await approveInbox(submissionId, inboxBinding("2026-01-01/1100", "/0100", rows));
   const writes = mocks.query.mock.calls.filter(([sql]) => sql.includes("insert into item_usage_rights"));
   expect(writes.map(([, params]) => params)).toEqual([
     [itemId, true, true, false, false], [secondId, false, true, false, false],
@@ -321,7 +331,51 @@ it("rejects a stale action after an in-place rights or date change", async () =>
 
 it("approves an unaffected attachment while leaving a scoped ambiguity pending", async () => {
   inbox([firstPhoto, secondPhoto], [{ position: 3, exclusionQuote: "请先别用" }]);
-  await approveInbox(submissionId, inboxBinding("2026-01-02/1111", null));
+  await approveInbox(submissionId, inboxBinding("/1111", null));
   const approvals = mocks.query.mock.calls.filter(([sql]) => sql.includes("insert into approvals"));
   expect(approvals.map(([, params]) => params)).toEqual([[itemId, versionId, true, true, "manual"]]);
+});
+
+it("preserves original and derivative bindings on save, leaves approval empty, and rejects a competing save and approval", async () => {
+  const form = new FormData();
+  form.set("date", "");
+  form.set("title", "修改后的照片");
+  form.set("caption", "合成图注");
+  const bound = inboxBinding("2026-01-02/1000", "/1111", [item, secondPhoto]);
+  const edit = bound[0]!.slice(0, 4);
+  inbox([item, secondPhoto]);
+  await saveReviewDraft(submissionId, edit, form);
+  expect(mocks.query).toHaveBeenCalledWith(expect.stringContaining("set local_date=$2, diary_text=$3, review_revision=review_revision+1"),
+    [versionId, null, null]);
+  expect(mocks.query).toHaveBeenCalledWith(expect.stringContaining("set title=excluded.title, caption=excluded.caption"),
+    [versionId, "修改后的照片", "合成图注"]);
+  expect(mocks.query.mock.calls.some(([sql]) => /insert into approvals|set .*file_ref|set .*original_text/.test(sql))).toBe(false);
+
+  const revised = { ...item, review_revision: 1, title: "修改后的照片", caption: "合成图注", local_date: null };
+  inbox([revised, secondPhoto]);
+  await expect(saveReviewDraft(submissionId, edit, form)).rejects.toBeInstanceOf(ReviewConflict);
+  inbox([revised, secondPhoto]);
+  await expect(approveInbox(submissionId, bound)).rejects.toBeInstanceOf(ReviewConflict);
+  inbox([{ ...revised, withdrawn_at: approvedAt }, secondPhoto]);
+  await expect(saveReviewDraft(submissionId, [itemId, versionId, 1, draftToken(revised)], form))
+    .rejects.toBeInstanceOf(ReviewConflict);
+});
+
+it("keeps a failed intake pending and does not approve any of its attachments", async () => {
+  inbox([firstPhoto, secondPhoto], [], "1".repeat(64), "needs_attention");
+  await expect(approveInbox(submissionId, inboxBinding())).rejects.toBeInstanceOf(ReviewPreparationRequired);
+  expect(mocks.display).not.toHaveBeenCalled();
+  expect(mocks.query.mock.calls.some(([sql]) => sql.includes("insert into approvals"))).toBe(false);
+});
+
+it("keeps manual intake even when a legacy automatic setting is enabled", async () => {
+  const transaction = vi.fn();
+  const query = vi.fn().mockResolvedValue({ rows: [{
+    version: 1, value: { enabled: true, sender: "1".repeat(64), confirmedAt: approvedAt },
+  }] });
+  await createAutoApprover(transaction, {
+    root: "synthetic", blob: { read: vi.fn(), write: vi.fn() }, signal: AbortSignal.timeout(1000),
+  })({ query } as never);
+  expect(query).not.toHaveBeenCalled();
+  expect(transaction).not.toHaveBeenCalled();
 });

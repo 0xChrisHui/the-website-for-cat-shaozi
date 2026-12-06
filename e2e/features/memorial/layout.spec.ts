@@ -41,7 +41,7 @@ test("Preview 样本登录、投稿待办和退出", async ({ page, pageErrors }
 
   await page.goto("/timeline");
   await expect(page.getByRole("heading", { name: "投稿草稿" })).toHaveCount(0);
-  await page.getByRole("link", { name: "维护后台" }).click();
+  await page.goto("/maintain");
   await page.getByRole("button", { name: "退出登录" }).click();
   await expect(page.getByRole("heading", { name: "维护者登录" })).toBeVisible();
 });

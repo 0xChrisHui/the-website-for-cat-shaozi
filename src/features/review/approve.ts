@@ -6,24 +6,29 @@ import { readSiteEnv } from "@/lib/env";
 import { approvalSchema, reviewDecisionSchema, type ApprovalSnapshot, type ReviewDecision } from "@/lib/contracts/review";
 import { withWebsiteDb } from "@/lib/supabase/database";
 import { z } from "zod";
-import { displayKey } from "@/features/public/media-key";
+import { displayKey, sampleDisplayKey } from "@/features/public/media-key";
 import { readRealPreparation, readReviewBlob } from "./mail-preparation";
-import { inboxPlan } from "./inbox-policy";
+import { draftToken, inboxMetadata, inboxPlan } from "./inbox-policy";
 import { writeInboxApproval } from "./inbox-write";
 import { testPhotoReview } from "./photo-decision";
 import { canPublish, findSubmission, readReviewItems, reviewScope } from "./store";
 
 export class ReviewConflict extends Error {}
+export class ReviewPreparationRequired extends ReviewConflict {}
 
-export async function approveSubmission(input: ReviewDecision): Promise<ApprovalSnapshot[]> {
+const draftFields = [z.uuid(), z.uuid(), z.number().int().nonnegative(), z.hash("sha256")] as const;
+export const draftBinding = z.tuple(draftFields);
+
+export async function approveSubmission(input: ReviewDecision, bindings?: unknown): Promise<ApprovalSnapshot[]> {
   const scope = await reviewScope();
   if (!scope?.ready) throw new ReviewConflict();
   const { submissionId, decisions } = reviewDecisionSchema.parse(input);
   if (new Set(decisions.map(({ itemId }) => itemId)).size !== decisions.length) throw new ReviewConflict();
+  const drafts = bindings === undefined ? undefined : z.array(draftBinding).parse(bindings);
 
   return withWebsiteDb((db) => withExportMutation(db, scope.sample?.runId ?? null, async () => {
     const submission = await findSubmission(db, scope, submissionId, true);
-    if (!submission || !scope.sender || submission.sender_hash !== scope.sender) throw new ReviewConflict();
+    if (!submission) throw new ReviewConflict();
 
     const items = await readReviewItems(db, submissionId, true);
     const preparation = !scope.sample && submission.received_at
@@ -34,6 +39,8 @@ export async function approveSubmission(input: ReviewDecision): Promise<Approval
       const item = items.find(({ id }) => id === decision.itemId);
       if (!item || item.version_id !== decision.versionId || item.withdrawn_at) throw new ReviewConflict();
       if (item.historical_approval && !item.approval) throw new ReviewConflict();
+      if (drafts && !drafts.some(([id, version, revision, token]) => id === item.id && version === item.version_id &&
+          revision === item.review_revision && token === draftToken(item))) throw new ReviewConflict();
       const restrictions = preparation?.metadata(item.position).restrictions;
       if (!item.approval && restrictions && (
         restrictions.uncertain || (restrictions.site && decision.publicView) ||
@@ -78,43 +85,59 @@ export async function approveSubmission(input: ReviewDecision): Promise<Approval
   }));
 }
 
-const inboxBinding = z.array(z.tuple([z.uuid(), z.uuid(), z.string().regex(/^\d{4}-\d{2}-\d{2}\/[01]{4}$/).nullable()]))
-  .min(1).max(100);
+const inboxBinding = z.array(z.tuple([...draftFields, z.string().regex(/^(?:\d{4}-\d{2}-\d{2})?\/[01]{4}$/).nullable()])).min(1).max(100);
 
 export async function approveInbox(submissionId: string, binding: unknown) {
   const scope = await reviewScope();
-  if (!scope?.ready || scope.sample || !z.uuid().safeParse(submissionId).success) throw new ReviewConflict();
+  if (!scope?.ready || !z.uuid().safeParse(submissionId).success) throw new ReviewConflict();
   const versions = inboxBinding.parse(binding);
+  const sample = Boolean(scope.sample);
 
-  return withWebsiteDb((db) => withExportMutation(db, null, async () => {
+  return withWebsiteDb((db) => withExportMutation(db, scope.sample?.runId ?? null, async () => {
     const submission = await findSubmission(db, scope, submissionId, true);
-    if (!submission || !scope.sender || scope.sender !== submission.sender_hash) throw new ReviewConflict();
-    const items = (await readReviewItems(db, submissionId, true)).filter((item) => !item.withdrawn_at);
-    // Bind the whole live submission, including items already reviewed or awaiting clarification.
+    if (!submission) throw new ReviewConflict();
+    const current = await readReviewItems(db, submissionId, true);
+    const items = current.filter((item) => !item.withdrawn_at);
     if (items.length !== versions.length || items.some((item, index) =>
-      versions[index]?.[0] !== item.id || versions[index]?.[1] !== item.version_id)) throw new ReviewConflict();
-    const setup = await readRealPreparation(db, submissionId, submission.received_at);
-    if (!setup.found || setup.active) throw new ReviewConflict();
+      versions[index]?.[0] !== item.id || versions[index]?.[1] !== item.version_id ||
+      versions[index]?.[2] !== item.review_revision)) throw new ReviewConflict();
 
-    const plans = items.map((item, index) => {
-      if (item.approval) return { item, plan: null };
-      const plan = inboxPlan(item, setup.metadata(item.position));
-      if ((plan?.snapshot ?? null) !== versions[index]?.[2]) throw new ReviewConflict();
-      return { item, plan };
-    });
-    let exportChanged = false;
-    let approved = false;
-    for (const { item, plan } of plans) {
-      if (!plan) continue;
-      if ((plan.publicView || plan.privateExport) && item.kind === "photo" && item.exclusion === "none") {
-        const key = displayKey(item.id, item.version_id);
-        if (!setup.displayReady(item) || !(await readReviewBlob(key).catch(() => null))) throw new ReviewConflict();
+    const setup = await readRealPreparation(db, submissionId, submission.received_at);
+    if (setup.active || setup.status === "needs_attention" || setup.missingPhotos(current)) throw new ReviewPreparationRequired();
+
+    let replayed = false;
+    const plans = items.flatMap((item, index) => {
+      const [, , , token, snapshot] = versions[index]!;
+      if (item.approval) {
+        if (snapshot === null) {
+          if (token !== draftToken(item)) throw new ReviewConflict();
+          return [];
+        }
+        const [date, flags] = snapshot.split("/");
+        if (item.approval.source !== "manual" || item.approval.arweave || item.approval.nft ||
+            item.approval.public_view !== (flags?.[0] === "1") ||
+            item.approval.private_export !== (flags?.[1] === "1") ||
+            (item.local_date ?? "") !== date) throw new ReviewConflict();
+        replayed = true;
+        return [];
       }
-      await writeInboxApproval(db, item, plan, "manual");
-      approved = true;
-      exportChanged ||= plan.privateExport;
+
+      const metadata = inboxMetadata(item, setup.metadata(item.position), setup.found);
+      const plan = inboxPlan(item, metadata);
+      if (token !== draftToken(item) || (plan?.snapshot ?? null) !== snapshot) throw new ReviewConflict();
+      return plan ? [{ item, plan }] : [];
+    });
+    if (!plans.length && !replayed) throw new ReviewConflict();
+
+    for (const { item, plan } of plans) {
+      if ((plan.publicView || plan.privateExport) && item.kind === "photo" && item.exclusion === "none") {
+        const ready = sample ? item.processed_media_ref === sampleDisplayKey : setup.displayReady(item) &&
+          await readReviewBlob(displayKey(item.id, item.version_id)).catch(() => null);
+        if (!ready) throw new ReviewPreparationRequired();
+      }
     }
-    if (!approved && !items.some(({ approval }) => Boolean(approval))) throw new ReviewConflict();
+    for (const { item, plan } of plans) await writeInboxApproval(db, item, plan, sample);
+    const exportChanged = plans.some(({ plan }) => plan.privateExport);
     return { value: undefined, exportChanged };
   }));
 }
