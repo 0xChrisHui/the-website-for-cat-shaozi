@@ -14,6 +14,16 @@ vi.mock("@vercel/blob", () => ({ issueSignedToken, presignUrl: vi.fn() }));
 const origin = "https://intake-preview.example.invalid";
 const token = "synthetic-preview-token-for-route-test";
 const sender = "fixture@example.invalid";
+const photo = {
+  kind: "photo",
+  position: 0,
+  attachmentRef: {
+    objectKey: "synthetic-stage",
+    sizeBytes: 5 * 1024 ** 2,
+    mediaType: "image/heic",
+    sha256: "a".repeat(64),
+  },
+};
 
 function request(path: string, {
   base = origin, authorization = token, email = sender, metadata = {},
@@ -63,7 +73,7 @@ it.each([["prepare", prepare], ["submit", submit]] as const)("%s enforces token,
   expect(issueSignedToken).not.toHaveBeenCalled();
 });
 
-it("submits and replays a large HEIC through the same source-scoped storage contract", async () => {
+it("submits and replays an undated HEIC from a legacy sender through the same source-scoped storage contract", async () => {
   const query = vi.fn().mockResolvedValue({ rowCount: 1 });
   const runTransaction = (run: (db: { query: typeof query }) => unknown) => run({ query });
   withWebsiteDb.mockImplementationOnce(runTransaction).mockImplementationOnce(runTransaction);
@@ -72,15 +82,7 @@ it("submits and replays a large HEIC through the same source-scoped storage cont
   const metadata = {
     eventId: "synthetic-preview-event",
     receivedAt: "2026-01-01T17:00:00Z",
-    items: [{
-      kind: "photo", position: 0,
-      attachmentRef: {
-        objectKey: "synthetic-stage",
-        sizeBytes: 5 * 1024 ** 2,
-        mediaType: "image/heic",
-        sha256: "a".repeat(64),
-      },
-    }],
+    items: [photo],
   };
   const accepted = await submit(request("submit", { metadata }));
   expect(accepted.status).toBe(202);
@@ -94,5 +96,36 @@ it("submits and replays a large HEIC through the same source-scoped storage cont
   expect(queryRows).toHaveBeenLastCalledWith(expect.anything(), expect.any(String),
     ["synthetic-preview-event", "stage0-grok"]);
   expect(query.mock.calls.filter(([sql]) => sql.startsWith("insert into submissions"))).toHaveLength(1);
-  expect(query.mock.calls.filter(([sql]) => sql.startsWith("insert into jobs"))).toHaveLength(1);
+  const jobWrites = query.mock.calls.filter(([sql]) => sql.startsWith("insert into jobs"));
+  expect(jobWrites.map(([, parameters]) => parameters))
+    .toEqual([[jobId, { submissionId, items: [photo], prepareDisplay: true }, "queued"]]);
+});
+
+it("rejects a photo whose upload grant does not match before inserting the draft or queue job", async () => {
+  const query = vi.fn().mockResolvedValue({ rowCount: 0 });
+  withWebsiteDb.mockImplementationOnce((run) => run({ query }));
+  queryRows.mockResolvedValueOnce([]);
+
+  const response = await submit(request("submit", { metadata: {
+    eventId: "no-matching-grant",
+    receivedAt: "2026-01-01T17:00:00Z",
+    items: [photo, { kind: "diary", position: 1, diaryText: "Synthetic diary" }],
+  } }));
+
+  expect(response.status).toBe(400);
+  expect(query.mock.calls.some(([sql]) => /^insert/i.test(sql.trim()))).toBe(false);
+  expect(issueSignedToken).not.toHaveBeenCalled();
+});
+
+it("rejects bodies above 256 KiB before opening a database transaction", async () => {
+  const response = await submit(request("submit", { metadata: {
+    eventId: "oversized-metadata",
+    receivedAt: "2026-01-01T17:00:00Z",
+    items: Array.from({ length: 5 }, (_, position) => ({
+      kind: "diary", position, diaryText: "a".repeat(64_000),
+    })),
+  } }));
+
+  expect(response.status).toBe(413);
+  expect(withWebsiteDb).not.toHaveBeenCalled();
 });

@@ -57,3 +57,28 @@ PR #39 checks passed for the tested SHA `83641c169908bd2f1d3e02d39b5b87caf051b9a
 On the existing submit request, keep each photo's `position` in the original photo order. For a clearly identified attachment, send the shortest verbatim restriction clause in that item's existing `exclusionQuote`. For a submission-wide restriction, a numbered reference, or an unclear attachment target, send the shortest verbatim clause in the optional top-level `restrictionQuotes` array. Send separate entries for independent clauses. The array accepts up to 20 entries of up to 512 characters each. Never infer an attachment position from unclear wording or send the whole mail body.
 
 For example, `["第 2 张不要上链"]` refers to the second photo in ascending `position` order, counting only photos. This keeps the photo eligible for site display and the private ZIP while excluding archive and NFT. `["Do not publish", "Do not include these in the ZIP"]` sets the separate site and ZIP restrictions for the submission. Unclear clauses stay pending for the affected scope. The site stores extracted flags from top-level quotes. Existing clients can omit the new array. This contract is ready for a later Dot integration.
+
+## Round two · Original text and undated intake
+
+The additive intake migration gives old submissions and item versions nullable `original_text` and `tags` columns through the existing table grants and RLS. The PostgreSQL fixture at `e2e/features/intake/round-two-schema.sql` exercises pre-migration rows, explicit NULL, multiple tags, receipt timestamps, original references and restricted roles in a disposable schema.
+
+The maintainer proposal adds optional, nullable `originalText` to the shared submit contract. The proposed field preserves whitespace and line breaks and uses the existing 64,000 UTF-16 code-unit diary limit and 256 KiB JSON body limit. PostgreSQL text rejects NUL, so the contract rejects that input with HTTP 400. The sender can omit the field or send `null` for a photo-only event. Derived diary text continues to use each diary item's `diaryText`.
+
+The proposed intake executor writes original text alongside `receivedAt` in the transaction that consumes upload grants and queues the original references. A source-scoped replay returns the first submission and job IDs and keeps the first stored text. The existing worker binds verified file references and leaves an undated photo's content date NULL. If a staged file fails verification, the job retains its failure state, reason and staged reference for recovery. The legacy sample and intake queue still use their receipt-time display.
+
+The protected contract and executor proposal and the separate trusted schema-generator proposal are available in the Cezar artifacts. The current generator rejects the PostgreSQL `ARRAY` type when it sees `tags`. A maintainer needs to approve support for `pg_catalog._text` before trusted rehearsal can emit and verify the generated database types. Apply the schema before enabling the executor, then update the real test sender through its existing procedure to send the optional text field with the derived diary items. Verify against one reviewed test deployment SHA.
+
+### Round two decision record · 2026-12-06
+
+- **Decision:** Prove the additive `original_text` and `tags text[]` migration, undated photos, replay and bad-original recovery only against a disposable local PostgreSQL schema with synthetic rows and the existing `test_web`, `test_worker` and `test_migrator` roles, plus mocked route tests. Nothing is applied to a shared Preview or production database, and the intake delivery flag stays false.
+- **Reason:** `plan.md` allows ordinary reversible choices to be recorded here and requires test-only synthetic material, and `questionnaire.md` keeps nothing public before approval. Under `.ai/prompts/must-human.md`, a shared database change, a missing shared contract and a change to trusted checks are the maintainer's call. A disposable schema needs no real data, account, key or protected path, so the evidence can be produced without any of them.
+- **Alternative:** Apply the migration to the shared test schema, or edit `src/lib/contracts/intake.ts`, `src/features/foundation/intake.ts` and the trusted type generator in this branch. Not chosen: each needs maintainer approval, and the last would alter trusted controls.
+- **Reversal:** Delete `e2e/features/intake/round-two-schema.sql`, the added cases in `src/app/api/intake/routes.test.ts` and this section. Remove `supabase/migrations/20261206110000_intake_original_text_and_tags.sql` as well if it has not been applied anywhere. If it has been applied, the nullable columns can stay unused, because removing them is a destructive migration and needs the maintainer.
+
+### Needs the maintainer (`must_human`)
+
+Ask the maintainer to decide, in order:
+
+1. Approve the protected-path change that adds optional nullable `originalText` to `src/lib/contracts/intake.ts` and writes it in the `src/features/foundation/intake.ts` transaction. The reviewed draft is in the Cezar artifacts.
+2. Approve trusted type-generator support for PostgreSQL `pg_catalog._text`, which the generator currently rejects for `tags`. Until then, trusted rehearsal cannot verify the new migration.
+3. Approve applying the migration to the shared test schema. Do this before enabling the executor, then update the real test sender to send the optional text field. Verify against one reviewed test deployment SHA.
