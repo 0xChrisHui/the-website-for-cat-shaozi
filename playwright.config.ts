@@ -3,6 +3,7 @@ import { defineConfig } from "@playwright/test";
 
 const local = "http://127.0.0.1:3100";
 const value = process.env.BASE_URL;
+if (!value) process.env.PLAYWRIGHT_SAMPLE_AUTOMATION_TOKEN ??= randomBytes(32).toString("hex");
 const parsed = new URL(value ?? local);
 if (parsed.origin !== (value ?? local) || (value && parsed.protocol !== "https:" && parsed.origin !== local)) {
   throw new Error("BASE_URL must be an exact HTTPS deployment origin or the local test origin");
@@ -25,6 +26,10 @@ export default defineConfig({
   webServer: !value ? {
     command: "corepack pnpm dev --hostname 127.0.0.1 --port 3100",
     url: local, timeout: 90_000, reuseExistingServer: false,
-    env: { VERCEL_ENV: "development", APP_ORIGIN: local, CI: "true", SAMPLE_SESSION_SECRET: randomBytes(32).toString("hex") },
+    env: {
+      VERCEL_ENV: "development", APP_ORIGIN: local, CI: "true",
+      SAMPLE_SESSION_SECRET: randomBytes(32).toString("hex"),
+      VERCEL_AUTOMATION_BYPASS_SECRET: process.env.PLAYWRIGHT_SAMPLE_AUTOMATION_TOKEN!,
+    },
   } : undefined,
 });

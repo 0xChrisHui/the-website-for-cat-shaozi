@@ -3,10 +3,10 @@ import { assertPage } from "../support/assert-page";
 import flag from "./delivered/exports.json" with { type: "json" };
 
 if (flag.delivered) {
-  test("只保留当前离线快照，撤下后禁止下载", async ({ page, pageErrors }, info) => {
+  test("只保留当前离线快照，撤下后禁止下载", async ({ page, startSample, pageErrors }, info) => {
     test.setTimeout(120_000);
     await page.goto("/maintain/login");
-    await page.getByRole("button", { name: "样本登录" }).click();
+    await startSample();
     await page.getByRole("link", { name: "离线快照" }).click();
     await page.getByRole("button", { name: "生成离线快照" }).click();
     const download = page.getByRole("link", { name: "下载离线快照" });

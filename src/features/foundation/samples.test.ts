@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { GET, POST } from "@/app/api/debug/samples/public/route";
+import { POST as startSample } from "@/app/api/debug/samples/session/route";
 import { proxy } from "@/proxy";
 import {
   createPublicSampleTicket, publicSampleCookieName, readPublicSample, readSample, sampleCookieName,
@@ -37,6 +38,28 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.useRealTimers();
+});
+
+it("requires same-origin automation authorization and rejects production", async () => {
+  const token = "synthetic-automation-credential";
+  vi.stubEnv("VERCEL_AUTOMATION_BYPASS_SECRET", token);
+  const start = (authorization = "", origin = "http://localhost") => startSample(new Request(
+    "http://localhost/api/debug/samples/session",
+    { method: "POST", headers: { host: "localhost", origin, authorization, "x-vercel-protection-bypass": token } },
+  ));
+  expect((await start()).status).toBe(404);
+  expect((await start("Bearer " + token + "x")).status).toBe(404);
+  expect((await start("Bearer " + token, "http://other.invalid")).status).toBe(404);
+  expect(await readSample()).toBeNull();
+
+  const response = await start("Bearer " + token);
+  expect(response.status).toBe(200);
+  expect(response.headers.get("cache-control")).toBe("private, no-store");
+  expect(await readSample()).toMatchObject(await response.json());
+
+  vi.stubEnv("VERCEL_ENV", "production");
+  expect((await start("Bearer " + token)).status).toBe(404);
+  expect(await readSample()).toBeNull();
 });
 
 describe("public sample tickets", () => {

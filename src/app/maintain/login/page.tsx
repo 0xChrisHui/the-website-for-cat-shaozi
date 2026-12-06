@@ -1,7 +1,5 @@
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { diagnosticsEnabled } from "@/lib/env";
-import { login, sampleLogin } from "./actions";
+import { login } from "./actions";
 import { LoginSubmit } from "./submit";
 
 export const dynamic = "force-dynamic";
@@ -16,6 +14,5 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
       <label htmlFor="password">密码</label><Input id="password" name="password" type="password" autoComplete="current-password" required />
       <LoginSubmit />
     </form>
-    {diagnosticsEnabled() && <form action={sampleLogin}><Button type="submit">样本登录</Button></form>}
   </section>;
 }

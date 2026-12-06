@@ -3,9 +3,9 @@ import { assertPage } from "../support/assert-page";
 import flag from "./delivered/memorial.json" with { type: "json" };
 
 if (flag.delivered) {
-  test("公开当前批准版本，撤下后消失", async ({ page, context, pageErrors }, info) => {
+  test("公开当前批准版本，撤下后消失", async ({ page, startSample, context, pageErrors }, info) => {
     await page.goto("/maintain/login");
-    await page.getByRole("button", { name: "样本登录" }).click();
+    await startSample();
     await page.getByRole("link", { name: "审核投稿" }).click();
     await page.getByRole("button", { name: "准备审核样本" }).click();
     await expect(page.getByRole("link", { name: /待审核/ })).toBeVisible({ timeout: 20_000 });
