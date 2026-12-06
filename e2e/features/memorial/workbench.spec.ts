@@ -122,7 +122,7 @@ if (process.env.BASE_URL) {
     const diaryEditor = panel.getByLabel("日记正文");
     await expect(diaryEditor).toHaveValue("合成日记的当前修订。");
     await diaryEditor.fill("");
-    await panel.locator("form").filter({ has: diaryEditor }).getByRole("button", { name: "保存待审" }).click();
+    await panel.locator("form").filter({ has: page.getByLabel("日记正文") }).getByRole("button", { name: "保存待审" }).click();
     await expect(page).toHaveURL((url) => url.searchParams.get("status") === "saved");
     await page.reload();
     await page.getByRole("button", { name: "打开记录" }).click();
