@@ -92,9 +92,10 @@ if (process.env.BASE_URL) {
     await page.getByRole("button", { name: "待审核", exact: true }).click();
     await page.getByRole("link", { name: "表格" }).click();
     await expect(page).toHaveURL(/state=pending.*view=table/);
-    await page.waitForLoadState("load");
-    const stale = await context.newPage();
-    await stale.goto(page.url());
+    const popup = page.waitForEvent("popup");
+    await page.evaluate(() => { window.open(location.href); });
+    const stale = await popup;
+    await stale.waitForLoadState("domcontentloaded");
     await stale.getByRole("button", { name: "打开记录" }).click();
     const oldPanel = stale.getByRole("dialog");
     await oldPanel.getByLabel("照片 1 标题").fill("过期的标题");
