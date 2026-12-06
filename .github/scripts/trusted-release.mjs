@@ -261,6 +261,37 @@ const approvedFoundationRepairs = new Map([
       "docs/intake-checklist.md",
     ],
   }],
+  [55, {
+    branch: "docs/round-two-workbench",
+    reviewedBase: "fe0190bb7d36a0902f8712854750df16d917c5a7",
+    reviewedHead: "dab4261a8aa5ab15c927f328c3151998dceb503e",
+    paths: [
+      "DESIGN.md",
+      "docs/acceptance-script.md",
+      "docs/plan.md",
+      "docs/requirements.md",
+      "docs/round-two-f1.md",
+    ],
+  }],
+  [59, {
+    branch: "ops/round-two-intake-original",
+    reviewedBase: "fe0190bb7d36a0902f8712854750df16d917c5a7",
+    reviewedHead: "59b0add57e02de96dd3317123953d583ec984bc9",
+    paths: [
+      "src/features/foundation/intake.test.ts",
+      "src/features/foundation/intake.ts",
+      "src/lib/contracts/intake.ts",
+    ],
+  }],
+  [60, {
+    branch: "ops/round-two-public-navigation",
+    reviewedBase: "fe0190bb7d36a0902f8712854750df16d917c5a7",
+    reviewedHead: "d8396bea5e2473c795acfd01eedcea7c4c5e42b7",
+    paths: [
+      "e2e/acceptance/home.spec.ts",
+      "src/app/layout.tsx",
+    ],
+  }],
 ]);
 
 function isApprovedFoundationRepair(pr, parent, merged) {
