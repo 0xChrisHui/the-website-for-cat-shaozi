@@ -1,8 +1,9 @@
 \set ON_ERROR_STOP on
 
 -- Run in a disposable local schema after the baseline migrations, before the
--- round-two intake migration. The existing grants name test_web and test_worker.
+-- round-two intake migration, with the baseline roles and an unprivileged anon role.
 begin;
+set local search_path = memorial_test, pg_catalog;
 
 set local session authorization test_web;
 insert into submissions (id, event_id, sender_hash, received_at, source)
@@ -34,8 +35,26 @@ values ('10000000-0000-4000-8000-000000000002', 'schema-original', repeat('a', 6
 insert into items (id, submission_id, position, kind)
 values ('20000000-0000-4000-8000-000000000002', '10000000-0000-4000-8000-000000000002', 0, 'diary');
 insert into item_versions (item_id, version, diary_text, tags)
-values ('20000000-0000-4000-8000-000000000002', 1, '合成日记', array['阳台', '晴天']),
-  ('20000000-0000-4000-8000-000000000002', 2, '合成日记', null);
+values ('20000000-0000-4000-8000-000000000002', 1, '合成日记', '["阳台", "晴天"]'),
+  ('20000000-0000-4000-8000-000000000002', 2, '合成日记', null),
+  ('20000000-0000-4000-8000-000000000002', 3, '合成日记', '[]');
+
+do $$
+declare
+  invalid_tags jsonb;
+begin
+  foreach invalid_tags in array array[
+    'null'::jsonb, '"阳台"', '{"tag": "阳台"}', '["阳台", null]', '["阳台", 2]', '[["阳台"]]'
+  ] loop
+    begin
+      update item_versions set tags = invalid_tags
+        where item_id = '20000000-0000-4000-8000-000000000002' and version = 1;
+      raise exception 'accepted invalid tags: %', invalid_tags;
+    exception when check_violation then
+      null;
+    end;
+  end loop;
+end $$;
 
 reset session authorization;
 set local session authorization test_worker;
@@ -43,10 +62,12 @@ do $$
 begin
   assert (select original_text = E'  合成原文\n第二行  ' from submissions where event_id = 'schema-original'), 'original text';
   assert (select original_text is null from submissions where event_id = 'schema-null'), 'explicit null original text';
-  assert (select diary_text = '合成日记' and tags = array['阳台', '晴天']
+  assert (select diary_text = '合成日记' and tags = '["阳台", "晴天"]'::jsonb
     from item_versions where item_id = '20000000-0000-4000-8000-000000000002' and version = 1), 'ordered tags and diary';
   assert (select tags is null from item_versions
     where item_id = '20000000-0000-4000-8000-000000000002' and version = 2), 'explicit null tags';
+  assert (select tags = '[]'::jsonb from item_versions
+    where item_id = '20000000-0000-4000-8000-000000000002' and version = 3), 'empty tags';
   begin
     update submissions set original_text = 'unauthorized' where event_id = 'schema-original';
     raise exception 'worker updated submission';

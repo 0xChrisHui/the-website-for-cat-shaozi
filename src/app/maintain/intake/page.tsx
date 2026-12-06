@@ -1,36 +1,23 @@
 import { redirect } from "next/navigation";
+import { readPublicSample, readSample } from "@/features/foundation/samples";
+import { requireMaintainer } from "@/lib/supabase/server";
 import { SampleIntake, type SampleIntakeParams } from "./sample-intake";
-import { readSample } from "@/features/foundation/samples";
-import { intakeJobLabels, readMaintainerQueue } from "@/features/intake/maintainer-queue";
-import { normalizeIntakeDate } from "@/features/intake/normalize";
-
-import { PendingRow } from "./pending-row";
 
 export const dynamic = "force-dynamic";
 
 export default async function IntakePage({ searchParams }: { searchParams: Promise<SampleIntakeParams> }) {
-  const sample = await readSample();
-  if (sample) {
+  if (await readSample()) {
     const { draft, date } = await searchParams;
     return <SampleIntake draft={draft} date={date} />;
   }
 
-  const queue = await readMaintainerQueue();
-  if (queue.state === "signed-out") redirect("/maintain/login");
+  if (await readPublicSample()) {
+    return <>
+      <h1 className="font-heading text-2xl">投稿待办</h1>
+      <p>暂无可查看的投稿数据。</p>
+    </>;
+  }
 
-  return <>
-    <h1 className="font-heading text-2xl">投稿待办</h1>
-    {queue.state === "unavailable" ? <p>暂无可查看的投稿数据。</p>
-      : queue.rows.length === 0 ? <p>暂无待办投稿。</p>
-      : <ul className="space-y-3">
-        {queue.rows.map((row) => {
-          const date = normalizeIntakeDate({ receivedAt: row.received_at.toISOString() });
-          return <PendingRow key={row.id} receivedAt={row.received_at} status={intakeJobLabels[row.status]}
-            photoCount={row.photo_count} href={`/maintain/intake/${row.id}`}>
-            <p>北京时间收件日：{date.status === "resolved" && date.localDate}</p>
-            {row.original_bytes !== null && <p>已保存原图大小：{row.original_bytes} 字节</p>}
-          </PendingRow>;
-        })}
-      </ul>}
-  </>;
+  if (!(await requireMaintainer())) redirect("/maintain/login");
+  redirect("/maintain");
 }
