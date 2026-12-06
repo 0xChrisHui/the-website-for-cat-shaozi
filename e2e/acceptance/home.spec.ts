@@ -7,7 +7,8 @@ test("首页健康", async ({ page, pageErrors }, info) => {
   expect(response?.status()).toBe(200);
   await expect(page.getByRole("heading", { name: "首页" })).toBeVisible();
   await expect(page.getByRole("link", { name: "首页" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "维护后台" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "维护后台" })).toHaveCount(0);
+  await expect(page.locator('a[href="/maintain"]')).toHaveCount(0);
   await assertPage(page, pageErrors, info);
 });
 
