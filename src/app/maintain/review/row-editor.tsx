@@ -90,8 +90,12 @@ export function RecordEditor({ record, query, columns }: { record: ContentRecord
       const result = await applyRecord(record.id, current.bindings, current.items, data, approve);
       if (!result.ok) { setFeedback(result.message); return; }
       clear();
-      setFeedback(result.message);
-      if (!approve && query.state === "approved") report({ text: result.message });
+      if (!approve && query.state === "approved") {
+        setFeedback("");
+        report({ text: result.message });
+      } else {
+        setFeedback(approve ? "" : result.message);
+      }
       if (approve) router.replace(inboxHref(query, "confirmed"));
       else router.refresh();
     } catch {

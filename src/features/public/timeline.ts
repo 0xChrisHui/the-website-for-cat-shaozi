@@ -40,7 +40,7 @@ function project(row: TimelineRow, sample: boolean): PublicItem[] {
       nft: false,
     },
   });
-  if (!publicView) return [];
+  if (!publicView || (row.kind === "diary" && !row.diary_text?.trim())) return [];
 
   const result = publicItemSchema.safeParse({
     itemId: row.item_id,
@@ -95,6 +95,7 @@ export async function readPublishedView(itemId?: string, photos = false) {
         when s.source = 'memorial-review-sample' then 'memorial-sample/approved-photo'
         else 'memorial/display/' || i.id || '/' || v.id end)
       and i.withdrawn_at is null and i.exclusion = 'none'
+      and (i.kind <> 'diary' or nullif(btrim(v.diary_text), '') is not null)
       and a.published and a.public_view and r.public_view
     order by ${order}
     limit $2

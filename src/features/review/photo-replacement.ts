@@ -3,7 +3,9 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { PoolClient } from "pg";
+import sharp from "sharp";
 import { z } from "zod";
+import { lockExportScope } from "@/features/foundation/private-export";
 import { reviewDisplayBlob } from "@/features/intake/review-display";
 import { readSiteEnv } from "@/lib/env";
 import { withWebsiteDb } from "@/lib/supabase/database";
@@ -65,17 +67,23 @@ export async function stagePhotoReplacement(target: Target, token: string | null
   const check = async (db: PoolClient, lock: boolean) => {
     const item = await authorizedItem(db, scope, target, lock);
     if (!token || draftToken(item) !== token) throw new ReplacementConflict();
+    return item;
   };
   // Check before reading the body, then recheck after decoding while holding the review locks.
   await withWebsiteDb((db) => check(db, false));
   const bytes = await replacementImage(request);
   return withWebsiteDb(async (db) => {
-    await check(db, true);
+    await lockExportScope(db, scope.sample?.runId ?? null);
+    const item = await check(db, true);
     const result = await db.query<{id: string}>(`
       insert into review_photo_replacements (item_id,version_id) values ($1,$2) returning id
     `, [target.itemId, target.versionId]);
     const id = result.rows[0]!.id;
     await storage(target.itemId, target.versionId, id, Boolean(scope.sample)).write(bytes, request.signal);
+    if (!item.approval) {
+      // The worker rechecks for a display row under this same lock. Preserve all draft values and their edit token.
+      await db.query("insert into item_version_display (version_id) values ($1) on conflict (version_id) do nothing", [item.version_id]);
+    }
     return id;
   });
 }
@@ -99,8 +107,28 @@ export async function approvedReplacementId(itemId: string, versionId: string) {
   `, [itemId, versionId])).rows[0]?.id);
 }
 
-export function readApprovedReplacement(itemId: string, versionId: string, id: string, sample: boolean, signal: AbortSignal) {
-  return storage(itemId, versionId, id, sample).read(signal);
+export async function readReplacementBytes(itemId: string, versionId: string, id: string, sample: boolean, signal: AbortSignal) {
+  try {
+    const bytes = await storage(itemId, versionId, id, sample).read(signal);
+    return bytes?.length ? bytes : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function replacementReady(item: ReviewItem, sample: boolean) {
+  if (!item.pending_replacement_id) return true;
+  const bytes = await readReplacementBytes(item.id, item.version_id, item.pending_replacement_id, sample, AbortSignal.timeout(15_000));
+  if (!bytes) return false;
+  try {
+    const image = sharp(bytes, { limitInputPixels: 1600 * 1600, failOn: "warning" });
+    const metadata = await image.metadata();
+    if (metadata.format !== "webp" || (metadata.pages ?? 1) !== 1) return false;
+    await image.resize(1, 1).raw().toBuffer();
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export async function attachPhotoReplacement(db: PoolClient, item: ReviewItem, id: string) {

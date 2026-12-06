@@ -5,6 +5,7 @@ import { saveReviewDraft } from "./draft";
 import { saveInboxEdits } from "./bulk";
 import { createAutoApprover } from "./auto-approve";
 import { readReviewForm, testPhotoReview } from "./photo-decision";
+import { stagePhotoReplacement } from "./photo-replacement";
 import { withdrawSubmission } from "./withdraw";
 import { displayKey } from "@/features/public/media-key";
 import type { ReviewItem } from "./store";
@@ -13,6 +14,7 @@ vi.mock("server-only", () => ({}));
 
 const mocks = vi.hoisted(() => ({
   display: vi.fn(),
+  writeDisplay: vi.fn(),
   readSample: vi.fn(),
   readPublicSample: vi.fn(),
   requireMaintainer: vi.fn(),
@@ -32,7 +34,7 @@ vi.mock("@/lib/supabase/database", () => ({
 }));
 vi.mock("@/features/intake/review-display", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/features/intake/review-display")>(),
-  reviewDisplayBlob: () => ({ read: mocks.display }),
+  reviewDisplayBlob: () => ({ read: mocks.display, write: mocks.writeDisplay }),
 }));
 vi.mock("@/lib/env", () => ({
   readSiteEnv: () => ({
@@ -221,6 +223,26 @@ function inbox(items: ReviewItem[], hints: { position: number; exclusionQuote?: 
   }));
   mocks.display.mockResolvedValue(Buffer.from("synthetic validated derivative"));
 }
+
+it.each([false, true])("reserves an untouched version for manual review only when staging before approval (approved=%s)", async (approved) => {
+  const row = { ...item, approval: approved ? previous : null, processed_media_ref: null };
+  inbox([row]);
+  inbox([row]);
+  const execute = mocks.query.getMockImplementation()!;
+  mocks.query.mockImplementation((sql: string, values?: unknown[]) => sql.includes("insert into review_photo_replacements")
+    ? { rows: [{ id: requestId }] } : execute(sql, values));
+  const upload = new Request("http://localhost", { method: "POST", headers: { "content-type": "image/webp" },
+    body: Buffer.from("UklGRh4AAABXRUJQVlA4TBEAAAAvHgAEAAdQtAL1qf+BiOh/AAA=", "base64") });
+  expect(await stagePhotoReplacement({ submissionId, itemId, versionId }, draftToken(row), upload)).toBe(requestId);
+  const lock = mocks.query.mock.calls.findIndex(([sql]) => sql.includes("pg_advisory_xact_lock"));
+  const rowLock = mocks.queryRows.mock.calls.findIndex(([, sql]) => sql.includes("from submissions") && sql.includes("for update"));
+  expect(lock).toBeGreaterThanOrEqual(0);
+  expect(rowLock).toBeGreaterThanOrEqual(0);
+  expect(mocks.query.mock.invocationCallOrder[lock]!).toBeLessThan(mocks.queryRows.mock.invocationCallOrder[rowLock]!);
+  expect(mocks.query.mock.calls.filter(([sql]) => sql.includes("insert into item_version_display"))).toEqual(approved ? [] : [
+    ["insert into item_version_display (version_id) values ($1) on conflict (version_id) do nothing", [versionId]],
+  ]);
+});
 
 describe("one-click inbox approval", () => {
   it("approves both exact previews, records no-chain rights only on the second, and replays without writes", async () => {
@@ -413,6 +435,13 @@ describe("opt-in automatic approval", () => {
     return vi.fn((cb) => cb({ query: mocks.query }));
   }
 
+  it("lets other worker jobs proceed when the settings scan times out", async () => {
+    const transaction = vi.fn();
+    mocks.query.mockRejectedValueOnce(new Error("synthetic timeout"));
+    await expect(run(transaction)).resolves.toBeUndefined();
+    expect(transaction).not.toHaveBeenCalled();
+  });
+
   it("rechecks opt-in under the website's scope lock and retains a disabled submission for manual review", async () => {
     await run(workerQueries(false, diary));
     const sql = mocks.query.mock.calls.map(([statement]) => statement);
@@ -501,6 +530,15 @@ describe("approved metadata revisions", () => {
   edits.set("title", revision.title);
   edits.set("caption", revision.caption);
 
+  it("approves removal of an already published diary body without changing its media or grants", async () => {
+    const cleared = { ...pending, kind: "diary", diary_text: "previously published", approval: { ...previous, private_export: true },
+      rights: { ...item.rights!, public_view: true, private_export: true } };
+    inbox([cleared]);
+    await approveInbox(submissionId, [bindInboxItem(cleared, metadata)]);
+    expect(mocks.query).toHaveBeenCalledWith(expect.stringContaining("set local_date=$2, diary_text=$3"), [versionId, null, "", null]);
+    expect(mocks.query.mock.calls.some(([sql]) => sql.includes("insert into item_usage_rights"))).toBe(false);
+  });
+
   it("saves only a private revision and rejects stale edits across initial approval and competing saves", async () => {
     inbox([published]);
     await expect(saveReviewDraft(submissionId, edit(item), edits)).rejects.toBeInstanceOf(ReviewConflict);
@@ -516,6 +554,15 @@ describe("approved metadata revisions", () => {
     await expect(saveReviewDraft(submissionId, edit(published), edits)).rejects.toBeInstanceOf(ReviewConflict);
     inbox([pending]);
     await expect(approveInbox(submissionId, [bindInboxItem(published, metadata)])).rejects.toBeInstanceOf(ReviewConflict);
+  });
+
+  it.each([null, Buffer.from("damaged image")])("keeps revisions pending when their exact replacement cannot be decoded", async (bytes) => {
+    const row = { ...pending, pending_replacement_id: secondId };
+    inbox([row]);
+    mocks.display.mockResolvedValue(bytes);
+    await expect(approveInbox(submissionId, [bindInboxItem(row, metadata)])).rejects.toBeInstanceOf(ReviewPreparationRequired);
+    expect(mocks.display).toHaveBeenCalledWith(`memorial/enhanced/${itemId}/${versionId}/${secondId}`, expect.any(AbortSignal));
+    expect(mocks.query.mock.calls.some(([sql]) => /set approved_at|set state='approved'|update item_versions/.test(sql))).toBe(false);
   });
 
   it("applies exactly the confirmed revision once and preserves original rights, approval and media", async () => {

@@ -56,7 +56,7 @@ async function plansFor(db: PoolClient, submission: Submission) {
 export function createAutoApprover(transaction: Transaction, { blob, signal }: Options) {
   let cursor: string | null = null;
   let lastSetting: number | undefined;
-  return async (db: PoolClient) => {
+  async function poll(db: PoolClient) {
     const setting = await readAutoApproval(db);
     if (lastSetting !== setting?.version) cursor = null;
     lastSetting = setting?.version;
@@ -93,5 +93,13 @@ export function createAutoApprover(transaction: Transaction, { blob, signal }: O
       }
     }
     if (submissions.length < batch) cursor = null;
+  }
+  return async (db: PoolClient) => {
+    try {
+      if (!signal.aborted) await poll(db);
+    } catch {
+      // This optional poll shares the intake worker. Its next tick retries the scan.
+      if (!signal.aborted) console.warn("自动审批巡检稍后重试");
+    }
   };
 }

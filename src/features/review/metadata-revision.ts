@@ -20,8 +20,10 @@ export async function approveMetadataRevision(db: PoolClient, item: ReviewItem, 
   if (result.rowCount !== 1) return false;
 
   // Keep the exact approved media and original permanent-operation binding.
+  // Existing export consumers accept an empty string for an approved diary, and require a string.
+  const body = item.kind === "diary" && item.approval?.private_export ? revision.diary_text ?? "" : revision.diary_text;
   await db.query("update item_versions set local_date=$2, diary_text=$3, tags=$4::jsonb where id=$1",
-    [item.version_id, revision.local_date, revision.diary_text, revision.tags ? JSON.stringify(revision.tags) : null]);
+    [item.version_id, revision.local_date, body, revision.tags ? JSON.stringify(revision.tags) : null]);
   await db.query(`
     insert into item_version_display (version_id,title,caption) values ($1,$2,$3)
     on conflict (version_id) do update set title=excluded.title, caption=excluded.caption

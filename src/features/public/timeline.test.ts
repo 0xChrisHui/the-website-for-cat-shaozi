@@ -57,6 +57,11 @@ describe("public timeline", () => {
     expect(JSON.stringify(items)).not.toMatch(/private\/|internal-sender|意外文本/);
   });
 
+  it("omits an approved diary after the maintainer clears its text", async () => {
+    queryRows.mockResolvedValue([{ ...approved, kind: "diary", diary_text: "" }]);
+    expect(await readPublishedTimeline()).toEqual([]);
+  });
+
   it("allows the current diary text", async () => {
     queryRows.mockResolvedValue([{ ...approved, kind: "diary", diary_text: "公开日记" }]);
     expect(await readPublishedTimeline()).toMatchObject([{ diaryText: "公开日记" }]);

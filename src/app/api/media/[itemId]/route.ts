@@ -1,4 +1,4 @@
-import { approvedReplacementId, readApprovedReplacement } from "@/features/review/photo-replacement";
+import { approvedReplacementId, readReplacementBytes } from "@/features/review/photo-replacement";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
@@ -18,8 +18,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ item
   try {
     const replacement = await approvedReplacementId(item.itemId, item.currentVersionId);
     if (replacement) {
-      const bytes = await readApprovedReplacement(item.itemId, item.currentVersionId, replacement, sample, request.signal);
-      return bytes ? new Response(new Uint8Array(bytes), { headers: { ...headers, "Content-Type": "image/webp" } }) : missing();
+      const bytes = await readReplacementBytes(item.itemId, item.currentVersionId, replacement, sample, request.signal);
+      if (bytes) return new Response(new Uint8Array(bytes), { headers: { ...headers, "Content-Type": "image/webp" } });
+      request.signal.throwIfAborted();
     }
     const env = readSiteEnv();
     const reader = createBlobReader({

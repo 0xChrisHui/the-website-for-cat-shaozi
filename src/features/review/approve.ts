@@ -12,7 +12,7 @@ import { readRealPreparation, readReviewBlob } from "./mail-preparation";
 import { draftToken, inboxMetadata, inboxPlan } from "./inbox-policy";
 import { writeInboxApproval } from "./inbox-write";
 import { approveMetadataRevision } from "./metadata-revision";
-import { approvePhotoReplacement } from "./photo-replacement";
+import { approvePhotoReplacement, replacementReady } from "./photo-replacement";
 import { testPhotoReview } from "./photo-decision";
 import { canPublish, findSubmission, readReviewItems, reviewScope, type ReviewItem } from "./store";
 
@@ -128,13 +128,15 @@ export async function approveLockedInbox(db: PoolClient, current: ReviewItem[], 
     if (version !== item.draft_version) throw new ReviewConflict();
     if (item.approval && (item.pending_revision || item.pending_replacement_id)) {
       const approval = item.approval;
-      const proposedBody = (item.pending_revision ?? item).diary_text;
+      // A deliberately empty diary can be approved. The public projection omits it.
+      const publishAllowed = item.kind === "diary"
+        ? !item.withdrawn_at && item.exclusion === "none" && item.rights?.public_view === true
+        : canPublish(item, sample);
       if (token !== draftToken(item) || snapshot !== (item.pending_revision?.id ?? item.pending_replacement_id)) throw new ReviewConflict();
       const { restrictions } = inboxMetadata(item, setup.metadata(item.position), setup.found);
       if (item.exclusion === "ambiguous" || restrictions.uncertain ||
-          (approval.published && (!canPublish({ ...item, diary_text: proposedBody }, sample) || restrictions.site)) ||
-          (approval.private_export && (!item.rights?.private_export || restrictions.zip ||
-            (item.kind === "diary" && !proposedBody?.trim())))) throw new ReviewConflict();
+          (approval.published && (!publishAllowed || restrictions.site)) ||
+          (approval.private_export && (!item.rights?.private_export || restrictions.zip))) throw new ReviewConflict();
       revisions.push(item);
       return [];
     }
@@ -164,6 +166,11 @@ export async function approveLockedInbox(db: PoolClient, current: ReviewItem[], 
       const ready = sample ? item.processed_media_ref === sampleDisplayKey : setup.displayReady(item) &&
         await readReviewBlob(displayKey(item.id, item.version_id)).catch(() => null);
       if (!ready) throw new ReviewPreparationRequired();
+    }
+  }
+  for (const item of [...plans.map((entry) => entry.item), ...revisions]) {
+    if (!await replacementReady(item, sample)) {
+      throw new ReviewPreparationRequired("替换图片暂时无法读取，请重试或重新选择图片。");
     }
   }
   for (const { item, plan } of plans) {
