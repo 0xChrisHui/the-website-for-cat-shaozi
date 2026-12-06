@@ -1,3 +1,4 @@
+import { approvedReplacementId, readReplacementBytes } from "@/features/review/photo-replacement";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
@@ -15,6 +16,12 @@ export async function GET(request: Request, { params }: { params: Promise<{ item
   const { items: [item], sample } = await readPublishedView(itemId);
   if (!item?.publicMediaRef) return missing();
   try {
+    const replacement = await approvedReplacementId(item.itemId, item.currentVersionId);
+    if (replacement) {
+      const bytes = await readReplacementBytes(item.itemId, item.currentVersionId, replacement, sample, request.signal);
+      if (bytes) return new Response(new Uint8Array(bytes), { headers: { ...headers, "Content-Type": "image/webp" } });
+      request.signal.throwIfAborted();
+    }
     const env = readSiteEnv();
     const reader = createBlobReader({
       mock: false, token: env.BLOB_READ_WRITE_TOKEN, storeHost: env.BLOB_STORE_HOST, signal: request.signal,

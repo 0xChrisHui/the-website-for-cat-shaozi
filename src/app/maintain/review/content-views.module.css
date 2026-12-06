@@ -1,0 +1,21 @@
+.shell, .chronology { display: grid; gap: .6rem; min-width: 0; }
+.columnPicker { font-size: .875rem; }
+.columnPicker summary { cursor: pointer; width: fit-content; padding: .4rem .1rem; color: var(--muted-ink); }
+.columnPicker [role="toolbar"] { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: .3rem; }
+.columnPicker button { min-height: 2.75rem; border: 1px solid var(--border); border-radius: .35rem; background: white; padding-inline: .65rem; }
+.columnPicker button[data-state="on"] { color: #084caa; background: #e9f2ff; border-color: #8baedb; }
+.scroller { position: relative; max-width: 100%; min-width: 0; overflow-x: auto; background: white; border: 1px solid var(--border); border-radius: .5rem; }
+.table { width: 100%; border-collapse: separate; border-spacing: 0; text-align: left; font-size: .9rem; }
+.table th, .table td { vertical-align: top; padding: .55rem .65rem; border-bottom: 1px solid var(--border); }
+.table thead th { white-space: nowrap; font-size: .85rem; font-weight: 650; color: var(--muted-ink); background: #edf1f7; }
+.table thead button { display: inline-flex; align-items: center; gap: .25rem; min-height: 2.25rem; cursor: pointer; }
+.table tbody :is(input:not([type=file]), textarea) { min-width: 8.75rem; }
+.table tbody tr:focus-within { background: #f4f8ff; }
+.table tbody tr:last-child > :is(td, th) { border-bottom: 0; }
+.album { display: grid; min-width: 0; gap: .8rem; align-items: start; grid-template-columns: repeat(auto-fill,minmax(min(100%, 22rem),1fr)); }
+.chronology { gap: 1.6rem; }
+.day { display: grid; min-width: 0; gap: .55rem; }
+.day h3 { font-weight: 650; font-variant-numeric: tabular-nums; }
+@media (min-width: 50rem) {
+  .columnPicker button { min-height: 2.25rem; }
+}

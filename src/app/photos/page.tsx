@@ -1,26 +1,40 @@
-import Image from "next/image";
 import Link from "next/link";
 import { connection } from "next/server";
+import { PublicPhoto } from "@/features/public/photo";
 import { readPublishedView } from "@/features/public/timeline";
+import "@/features/public/memorial.css";
 
 export default async function PhotosPage() {
   await connection();
-  const { items } = await readPublishedView(undefined, true);
-  return <section className="space-y-5 py-6">
-    <h1 className="font-heading text-3xl font-semibold">照片</h1>
-    <Link href="/timeline" className="underline">时间线</Link>
-    {items.length > 0 ? <ul className="grid gap-4 sm:grid-cols-2">
-      {items.map((item) => item.publicMediaRef && <li key={item.itemId} className="min-w-0 overflow-hidden rounded-lg border">
-        <Link href={"/photos/" + item.itemId} className="block">
-          <Image unoptimized src={item.publicMediaRef} width={800} height={600} alt={item.title || "照片"}
-            className="aspect-4/3 w-full object-cover" />
-          {item.title && <p className="px-3 pt-2 font-semibold wrap-anywhere">{item.title}</p>}
-        </Link>
-        {(item.localDate || item.caption) && <div className="space-y-1 px-3 py-2 wrap-anywhere">
-          {item.localDate && <time dateTime={item.localDate}>{item.localDate}</time>}
-          {item.caption && <p>{item.caption}</p>}
-        </div>}
-      </li>)}
-    </ul> : <p>暂无公开照片。</p>}
-  </section>;
+  const gallery = await readPublishedView(undefined, true).catch(() => null);
+  return (
+    <section className="public-page pb-12">
+      <header className="public-intro">
+        <h1 className="public-title">照片</h1>
+        <Link href="/timeline" className="public-text-link">时间线</Link>
+      </header>
+      {gallery?.items.length ? (
+        <ul className="photo-gallery">
+          {gallery.items.map((item) => item.publicMediaRef && (
+            <li key={item.itemId} className="min-w-0 wrap-anywhere">
+              <Link href={`/photos/${item.itemId}`} aria-label={item.title || "查看照片"} className="group block">
+                <figure>
+                  <PublicPhoto key={item.currentVersionId} src={item.publicMediaRef} alt={item.title || "照片"} />
+                  {(item.title || item.localDate || item.caption) && (
+                    <figcaption className="mt-3 space-y-1">
+                      {item.localDate && <time className="text-sm tabular-nums text-muted-foreground" dateTime={item.localDate}>{item.localDate}</time>}
+                      {item.title && <p className="font-medium group-hover:underline">{item.title}</p>}
+                      {item.caption && <p className="whitespace-pre-wrap text-muted-foreground">{item.caption}</p>}
+                    </figcaption>
+                  )}
+                </figure>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="public-empty" role="status">{gallery ? "暂无公开照片。" : "照片暂时无法加载，请稍后刷新。"}</p>
+      )}
+    </section>
+  );
 }

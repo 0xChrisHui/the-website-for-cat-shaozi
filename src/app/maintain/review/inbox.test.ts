@@ -1,6 +1,5 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
-import type { ReactNode } from "react";
 import { ReviewInbox } from "./inbox";
 
 const scenario = vi.hoisted(() => ({ approved: false, auto: false, broken: false }));
@@ -23,11 +22,7 @@ const ids = vi.hoisted(() => ({
 vi.mock("server-only", () => ({}));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock("./actions", () => ({
-  confirmInbox: vi.fn(), retryInbox: vi.fn(), saveInbox: vi.fn(), prepareSample: vi.fn(), withdrawInbox: vi.fn(),
-}));
-vi.mock("./inbox-controls", async (importOriginal) => ({
-  ...await importOriginal<typeof import("./inbox-controls")>(),
-  InboxDialog: ({ children }: { children: ReactNode }) => children,
+  applyRecord: vi.fn(), submitRecord: vi.fn(), setAutoApproval: vi.fn(), confirmInbox: vi.fn(), retryInbox: vi.fn(), saveInbox: vi.fn(), prepareSample: vi.fn(), withdrawInbox: vi.fn(),
 }));
 vi.mock("@/features/review/store", () => ({
   inboxStates: ["all", "pending", "approved"],
@@ -50,7 +45,7 @@ vi.mock("@/features/review/store", () => ({
 vi.mock("@/lib/supabase/database", () => ({
   withWebsiteDb: (run: (db: object) => unknown) => run({
     query: async (sql: string) => ({ rows: sql.includes("from site_settings") && scenario.auto ? [{ version: 1,
-      value: { sender: "a".repeat(64), confirmedAt: "2026-11-25T00:00:00Z" },
+      value: { mode: "new-submissions-v1", sender: "a".repeat(64), confirmedAt: "2026-11-25T00:00:00Z" },
     }] : sql.includes("as hints") ? [{
       id: ids.submission, positions: [{ position: 0 }, { position: 1 }], automatic_display: true,
       status: scenario.broken ? "needs_attention" : "done", reason: scenario.broken ? "一项或多项原件校验失败" : null,
@@ -90,12 +85,11 @@ it("allows the maintainer to review by submission scope even after sender config
   expect(html).toContain("邮件限制：不上链");
 });
 
-it("keeps automatic approval controls out of the workbench with either saved value", async () => {
-  const before = await render();
-  expect(before).not.toContain("自动批准");
+it("renders a real maintainer's automatic approval switch with the saved opt-in state", async () => {
+  expect(await render()).toContain('aria-checked="false"');
   scenario.auto = true;
   try {
-    expect(await render()).toEqual(before);
+    expect(await render()).toContain('aria-checked="true"');
   } finally { scenario.auto = false; }
 });
 
