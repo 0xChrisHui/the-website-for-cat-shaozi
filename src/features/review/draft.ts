@@ -23,11 +23,12 @@ export async function saveReviewDraft(submissionId: string, binding: unknown, fo
     await lockExportScope(db, scope.sample?.runId ?? null);
     if (!await findSubmission(db, scope, submissionId, true)) throw new ReviewConflict();
     const item = (await readReviewItems(db, submissionId, true)).find(({ id }) => id === itemId);
-    if (!item || item.version_id !== versionId || item.review_revision !== revision || draftToken(item) !== token ||
+    if (!item || item.version_id !== versionId || item.draft_version !== revision || draftToken(item) !== token ||
         item.withdrawn_at || item.approval || item.historical_approval) throw new ReviewConflict();
 
     const diaryText = item.kind === "diary" ? copy(64_000).parse(form.get("diary")) : item.diary_text;
-    await db.query("update item_versions set local_date=$2, diary_text=$3, review_revision=review_revision+1 where id=$1",
+    // Touch the current version even for copy-only edits so its xmin changes with the display row.
+    await db.query("update item_versions set local_date=$2, diary_text=$3 where id=$1",
       [versionId, localDate, diaryText]);
     await db.query(`
       insert into item_version_display (version_id,title,caption) values ($1,$2,$3)

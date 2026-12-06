@@ -84,8 +84,9 @@ export default async function ReviewDetail({ params, searchParams }: {
                 </form>}
             </>}
             <form className="space-y-2" action={saveRealItem.bind(null, submissionId, item.id, item.version_id,
-              [item.id, item.version_id, item.review_revision, draftToken(item)])}>
-              <label className="block">条目日期 <input type="date" name="date" defaultValue={item.local_date ?? (item.review_revision === 0 ? metadata.date : null) ?? ""} /></label>
+              [item.id, item.version_id, item.draft_version, draftToken(item)])}>
+              <label className="block">条目日期 <input type="date" name="date" defaultValue={item.local_date ?? ""} /></label>
+              {metadata.date && metadata.date !== item.local_date && <p>收件日期提示 {metadata.date}</p>}
               <p>只勾选投稿者已明确许可的用途。</p>
               <label className="block"><input type="checkbox" name="site" disabled={metadata.restrictions.site || (photo && !ready)} defaultChecked={!metadata.restrictions.site && item.rights?.public_view} /> 允许站内发布</label>
               <label className="block"><input type="checkbox" name="zip" disabled={metadata.restrictions.zip || (photo && !ready)} defaultChecked={!metadata.restrictions.zip && item.rights?.private_export} /> 允许纳入私有 ZIP</label>
@@ -100,7 +101,7 @@ export default async function ReviewDetail({ params, searchParams }: {
       })}
     </section>}
     <form className="space-y-4" action={confirmReview.bind(null, submissionId, randomUUID(), items.map((item) =>
-      [item.id, item.version_id, item.review_revision, draftToken(item)]))}>
+      [item.id, item.version_id, item.draft_version, draftToken(item)]))}>
       {pending && <p>{setup ? "先选择本次审核的条目，再选择是否站内发布。其余条目继续待审核。" : "逐项选择是否站内发布。未勾选的条目将保持私有。"}</p>}
       {items.map((item) => {
         const restrictions = setup?.metadata(item.position).restrictions;

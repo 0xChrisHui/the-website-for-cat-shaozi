@@ -48,7 +48,7 @@ export async function changeRealPreparation(submissionId: string, binding: unkno
     }
     if (change.draft) {
       const [id, version, revision, token] = draftBinding.parse(change.draft);
-      if (id !== itemId || version !== versionId || revision !== item.review_revision || token !== draftToken(item)) {
+      if (id !== itemId || version !== versionId || revision !== item.draft_version || token !== draftToken(item)) {
         throw new ReviewConflict();
       }
     }
@@ -66,7 +66,7 @@ export async function changeRealPreparation(submissionId: string, binding: unkno
         on conflict (version_id) do update set processed_media_ref=excluded.processed_media_ref
       `, [versionId, key]);
     }
-    await db.query("update item_versions set local_date=$2, review_revision=review_revision+1 where id=$1", [versionId, date]);
+    await db.query("update item_versions set local_date=$2 where id=$1", [versionId, date]);
     await db.query(`
       insert into item_usage_rights (item_id,public_view,private_export,arweave,nft) values ($1,$2,$3,$4,$5)
       on conflict (item_id) do update set public_view=excluded.public_view, private_export=excluded.private_export,

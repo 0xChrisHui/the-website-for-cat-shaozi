@@ -39,10 +39,10 @@ vi.mock("@/features/review/store", () => ({
   canPublish: () => true,
   readReviewItems: async () => [
     ...[[ids.first, ids.firstVersion], [ids.second, ids.secondVersion]].map(([id, version_id], position) => ({
-      id, version_id, position, version_number: 1, review_revision: 0, kind: "photo", exclusion: "none", withdrawn_at: null, rights: null,
+      id, version_id, position, version_number: 1, draft_version: "100", kind: "photo", exclusion: "none", withdrawn_at: null, rights: null,
       approval: scenario.approved ? { published: true } : null,
     })),
-    { id: "synthetic-diary", version_id: "synthetic-diary-version", position: 2, version_number: 1, review_revision: 0,
+    { id: "synthetic-diary", version_id: "synthetic-diary-version", position: 2, version_number: 1, draft_version: "100",
       kind: "diary", exclusion: "none", withdrawn_at: null, rights: null, diary_text: diaryText,
       approval: scenario.approved ? { published: true } : null },
   ],

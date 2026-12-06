@@ -16,7 +16,7 @@ import { canPublish, findSubmission, readReviewItems, reviewScope } from "./stor
 export class ReviewConflict extends Error {}
 export class ReviewPreparationRequired extends ReviewConflict {}
 
-const draftFields = [z.uuid(), z.uuid(), z.number().int().nonnegative(), z.hash("sha256")] as const;
+const draftFields = [z.uuid(), z.uuid(), z.string().regex(/^[0-9]{1,10}$/), z.hash("sha256")] as const;
 export const draftBinding = z.tuple(draftFields);
 
 export async function approveSubmission(input: ReviewDecision, bindings?: unknown): Promise<ApprovalSnapshot[]> {
@@ -40,7 +40,7 @@ export async function approveSubmission(input: ReviewDecision, bindings?: unknow
       if (!item || item.version_id !== decision.versionId || item.withdrawn_at) throw new ReviewConflict();
       if (item.historical_approval && !item.approval) throw new ReviewConflict();
       if (drafts && !drafts.some(([id, version, revision, token]) => id === item.id && version === item.version_id &&
-          revision === item.review_revision && token === draftToken(item))) throw new ReviewConflict();
+          revision === item.draft_version && token === draftToken(item))) throw new ReviewConflict();
       const restrictions = preparation?.metadata(item.position).restrictions;
       if (!item.approval && restrictions && (
         restrictions.uncertain || (restrictions.site && decision.publicView) ||
@@ -100,7 +100,7 @@ export async function approveInbox(submissionId: string, binding: unknown) {
     const items = current.filter((item) => !item.withdrawn_at);
     if (items.length !== versions.length || items.some((item, index) =>
       versions[index]?.[0] !== item.id || versions[index]?.[1] !== item.version_id ||
-      versions[index]?.[2] !== item.review_revision)) throw new ReviewConflict();
+      versions[index]?.[2] !== item.draft_version)) throw new ReviewConflict();
 
     const setup = await readRealPreparation(db, submissionId, submission.received_at);
     if (setup.active || setup.status === "needs_attention" || setup.missingPhotos(current)) throw new ReviewPreparationRequired();

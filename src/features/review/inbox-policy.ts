@@ -28,11 +28,10 @@ export function inboxMetadata(item: ReviewItem, entry: Metadata, found: boolean)
 
 export function inboxPlan(item: ReviewItem, metadata: Metadata) {
   const rights = inboxRights(item, metadata.restrictions);
-  const localDate = item.local_date ?? (item.review_revision === 0 ? metadata.date : null);
   if (!rights) return null;
   const { publicView, privateExport, arweave, nft } = rights;
-  const snapshot = (localDate ?? "") + "/" + [publicView, privateExport, arweave, nft].map(Number).join("");
-  return { ...rights, localDate, snapshot };
+  const snapshot = (item.local_date ?? "") + "/" + [publicView, privateExport, arweave, nft].map(Number).join("");
+  return { ...rights, snapshot };
 }
 
 export function draftToken(item: ReviewItem) {
@@ -42,8 +41,8 @@ export function draftToken(item: ReviewItem) {
   ])).digest("hex");
 }
 
-export type InboxBinding = [itemId: string, versionId: string, revision: number, token: string, decision: string | null];
+export type InboxBinding = [itemId: string, versionId: string, draftVersion: string, token: string, decision: string | null];
 
 export function bindInboxItem(item: ReviewItem, metadata: Metadata): InboxBinding {
-  return [item.id, item.version_id, item.review_revision, draftToken(item), inboxPlan(item, metadata)?.snapshot ?? null];
+  return [item.id, item.version_id, item.draft_version, draftToken(item), inboxPlan(item, metadata)?.snapshot ?? null];
 }

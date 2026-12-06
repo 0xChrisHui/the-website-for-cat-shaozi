@@ -50,7 +50,7 @@ const decision = { itemId, versionId, publicView: true, arweave: false, nft: fal
 const input = { submissionId, requestId, decisions: [decision] };
 const item: ReviewItem = {
   id: itemId, kind: "photo", position: 0, exclusion: "none", withdrawn_at: null,
-  version_id: versionId, version_number: 1, historical_approval: false, review_revision: 0, caption: null, local_date: "2026-01-02", diary_text: null, title: "合成授权照片",
+  version_id: versionId, version_number: 1, historical_approval: false, draft_version: "100", caption: null, local_date: "2026-01-02", diary_text: null, title: "合成授权照片",
   processed_media_ref: displayKey(itemId, versionId),
   rights: { public_view: true, private_export: false, arweave: false, nft: false },
   approval: null,
@@ -203,11 +203,11 @@ const secondPhoto = { ...firstPhoto, id: secondId, version_id: secondVersion, po
 function inboxBinding(first: string | null = "/1111", second: string | null = "/1111",
   rows: ReviewItem[] = [firstPhoto, secondPhoto],
 ) {
-  return rows.map((row, index) => [row.id, row.version_id, row.review_revision, draftToken(row), index === 0 ? first : second]);
+  return rows.map((row, index) => [row.id, row.version_id, row.draft_version, draftToken(row), index === 0 ? first : second]);
 }
 const received = new Date("2026-01-01T17:00:00Z");
 
-function inbox(items: ReviewItem[], hints: { position: number; exclusionQuote: string }[] = [], sender = "1".repeat(64), status = "done") {
+function inbox(items: ReviewItem[], hints: { position: number; exclusionQuote?: string; dateHint?: string }[] = [], sender = "1".repeat(64), status = "done") {
   mocks.queryRows.mockResolvedValueOnce([{ sender_hash: sender, received_at: received }]).mockResolvedValueOnce(items);
   mocks.query.mockImplementation(async (sql: string) => ({
     rowCount: 1,
@@ -329,6 +329,12 @@ it("rejects a stale action after an in-place rights or date change", async () =>
   expect(mocks.query.mock.calls.some(([sql]) => sql.includes("insert into"))).toBe(false);
 });
 
+it("keeps an unset date when intake has a date hint", async () => {
+  inbox([firstPhoto, secondPhoto], [{ position: 0, dateHint: "2026-01-02" }]);
+  await approveInbox(submissionId, inboxBinding());
+  expect(mocks.query.mock.calls.some(([sql]) => sql.includes("set local_date"))).toBe(false);
+});
+
 it("approves an unaffected attachment while leaving a scoped ambiguity pending", async () => {
   inbox([firstPhoto, secondPhoto], [{ position: 3, exclusionQuote: "请先别用" }]);
   await approveInbox(submissionId, inboxBinding("/1111", null));
@@ -345,19 +351,22 @@ it("preserves original and derivative bindings on save, leaves approval empty, a
   const edit = bound[0]!.slice(0, 4);
   inbox([item, secondPhoto]);
   await saveReviewDraft(submissionId, edit, form);
-  expect(mocks.query).toHaveBeenCalledWith(expect.stringContaining("set local_date=$2, diary_text=$3, review_revision=review_revision+1"),
+  expect(mocks.query).toHaveBeenCalledWith(expect.stringContaining("set local_date=$2, diary_text=$3"),
     [versionId, null, null]);
   expect(mocks.query).toHaveBeenCalledWith(expect.stringContaining("set title=excluded.title, caption=excluded.caption"),
     [versionId, "修改后的照片", "合成图注"]);
   expect(mocks.query.mock.calls.some(([sql]) => /insert into approvals|set .*file_ref|set .*original_text/.test(sql))).toBe(false);
 
-  const revised = { ...item, review_revision: 1, title: "修改后的照片", caption: "合成图注", local_date: null };
+  const revised = { ...item, draft_version: "101", title: "修改后的照片", caption: "合成图注", local_date: null };
   inbox([revised, secondPhoto]);
   await expect(saveReviewDraft(submissionId, edit, form)).rejects.toBeInstanceOf(ReviewConflict);
   inbox([revised, secondPhoto]);
   await expect(approveInbox(submissionId, bound)).rejects.toBeInstanceOf(ReviewConflict);
+  // An older form stays stale even if the intervening edits restored the same content.
+  inbox([{ ...item, draft_version: revised.draft_version }, secondPhoto]);
+  await expect(saveReviewDraft(submissionId, edit, form)).rejects.toBeInstanceOf(ReviewConflict);
   inbox([{ ...revised, withdrawn_at: approvedAt }, secondPhoto]);
-  await expect(saveReviewDraft(submissionId, [itemId, versionId, 1, draftToken(revised)], form))
+  await expect(saveReviewDraft(submissionId, [itemId, versionId, revised.draft_version, draftToken(revised)], form))
     .rejects.toBeInstanceOf(ReviewConflict);
 });
 

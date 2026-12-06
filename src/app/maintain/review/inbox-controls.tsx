@@ -2,10 +2,9 @@
 
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { Button } from "@/components/ui/button";
-import { Dialog } from "@/components/ui/dialog";
 
 export function InboxButton({ label, pendingLabel }: { label: string; pendingLabel: string }) {
   const { pending } = useFormStatus();
@@ -30,25 +29,24 @@ export function InboxPreview({ src, number }: { src: string; number: number }) {
     className="h-auto w-full max-w-xs rounded" src={src} onError={() => setFailed(true)} />;
 }
 
-const subscribeToHydration = () => () => {};
-
 export function InboxDialog({ title, children }: { title: string; children: React.ReactNode }) {
-  const hydrated = useSyncExternalStore(subscribeToHydration, () => true, () => false);
-  return <Dialog.Root>
-    <Dialog.Trigger asChild><Button type="button" disabled={!hydrated}>打开记录</Button></Dialog.Trigger>
-    <Dialog.Portal>
-      <Dialog.Overlay asChild><div className="fixed inset-0 z-40 bg-foreground/50" /></Dialog.Overlay>
-      <Dialog.Content asChild>
-        <div className="fixed inset-0 z-50 m-auto h-fit max-h-11/12 w-11/12 max-w-xl
-          space-y-4 overflow-auto rounded-lg border bg-background p-4 shadow-lg sm:max-h-5/6">
-          <header className="flex items-start justify-between gap-2">
-            <Dialog.Title asChild><h2 className="min-w-0 text-lg font-semibold wrap-anywhere">{title}</h2></Dialog.Title>
-            <Dialog.Close asChild><Button type="button">关闭</Button></Dialog.Close>
-          </header>
-          <Dialog.Description asChild><p className="sr-only">查看当前投稿及可用的编辑操作。</p></Dialog.Description>
-          {children}
-        </div>
-      </Dialog.Content>
-    </Dialog.Portal>
-  </Dialog.Root>;
+  const id = useId();
+  const dialog = useRef<HTMLDialogElement>(null);
+  // The HTML command opens the record before hydration. Older browsers use showModal().
+  const openCommand = { command: "show-modal", commandfor: id };
+  return <>
+    <Button type="button" aria-haspopup="dialog" {...openCommand} onClick={(event) => {
+      if (!("commandForElement" in event.currentTarget)) dialog.current?.showModal();
+    }}>打开记录</Button>
+    <dialog ref={dialog} id={id} aria-labelledby={id + "-title"} aria-describedby={id + "-description"} closedby="any"
+      className="m-auto max-h-11/12 w-11/12 max-w-xl space-y-4 overflow-auto rounded-lg border bg-background
+        p-4 text-foreground shadow-lg backdrop:bg-foreground/50 sm:max-h-5/6">
+      <header className="flex items-start justify-between gap-2">
+        <h2 id={id + "-title"} className="min-w-0 text-lg font-semibold wrap-anywhere">{title}</h2>
+        <form method="dialog"><Button type="submit">关闭</Button></form>
+      </header>
+      <p id={id + "-description"} className="sr-only">查看当前投稿及可用的编辑操作。</p>
+      {children}
+    </dialog>
+  </>;
 }

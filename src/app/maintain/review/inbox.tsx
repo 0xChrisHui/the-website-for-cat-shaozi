@@ -76,11 +76,12 @@ export async function ReviewInbox({ scope, status, query }: { scope: ReviewScope
       const ready = scope.sample ? item.processed_media_ref === sampleDisplayKey : setup.displayReady(item);
 
       const draft = !item.withdrawn_at && !item.approval && !item.historical_approval;
-      const localDate = item.local_date ?? (draft && item.review_revision === 0 ? hints.date : null);
+      const localDate = item.local_date;
       const label = photo ? "照片 " + number : "日记";
       return <li key={item.id} className="min-w-0 space-y-2 rounded-md border p-3">
         <h3 className="font-medium">{label}{item.title && " · " + item.title}</h3>
         {localDate && <p>条目日期 <time dateTime={localDate}>{localDate}</time></p>}
+        {draft && hints.date && hints.date !== localDate && <p>收件日期提示 {hints.date}</p>}
         {item.withdrawn_at ? <p>已撤下</p> : item.approval ? <p>
           {item.approval.published && canPublish(item, Boolean(scope.sample)) ? "已发布" : "已审核 · 私有"}
           {item.approval.source === "automatic" && " · 自动批准"}
@@ -101,12 +102,12 @@ export async function ReviewInbox({ scope, status, query }: { scope: ReviewScope
           </form>)}
         {!draft && item.caption && <p className="whitespace-pre-wrap wrap-anywhere">{item.caption}</p>}
         {!photo && item.diary_text && <p className="whitespace-pre-wrap wrap-anywhere">{item.diary_text}</p>}
-        {draft && <form key={item.review_revision} className="grid gap-3" action={saveInbox.bind(null, query, row.id, [
-          item.id, item.version_id, item.review_revision, draftToken(item),
+        {draft && <form key={item.draft_version} className="grid gap-3" action={saveInbox.bind(null, query, row.id, [
+          item.id, item.version_id, item.draft_version, draftToken(item),
         ])}>
-          <label className="grid gap-1">{label}日期 <Input type="date" name="date" defaultValue={localDate ?? ""} /></label>
-          <label className="grid gap-1">{label}标题 <Input name="title" defaultValue={item.title ?? ""} maxLength={200} /></label>
-          <label className="grid gap-1">{label}图注 <textarea name="caption" rows={2} defaultValue={item.caption ?? ""}
+          <label className="grid gap-1">{label + " 日期"} <Input type="date" name="date" defaultValue={localDate ?? ""} /></label>
+          <label className="grid gap-1">{label + " 标题"} <Input name="title" defaultValue={item.title ?? ""} maxLength={200} /></label>
+          <label className="grid gap-1">{label + " 图注"} <textarea name="caption" rows={2} defaultValue={item.caption ?? ""}
             className="w-full rounded-md border bg-background p-2" maxLength={4000} /></label>
           {!photo && <label className="grid gap-1">日记正文 <textarea name="diary" rows={5} defaultValue={item.diary_text ?? ""}
             className="w-full rounded-md border bg-background p-2" maxLength={64000} /></label>}

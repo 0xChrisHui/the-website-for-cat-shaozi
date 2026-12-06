@@ -63,6 +63,7 @@ if (process.env.BASE_URL) {
     expect((await api.get(privateMedia)).status()).toBe(404);
     await page.goto(publicSample);
     await page.getByRole("link", { name: "照片", exact: true }).click();
+    await expect(page).toHaveURL(/\/photos$/);
     await expect(page.getByRole("img", { name: "合成授权照片" })).toBeVisible();
     await expect(page.locator("time")).toHaveText("2026-01-02");
     await expect(page.getByText("合成私有照片")).toHaveCount(0);
@@ -81,6 +82,7 @@ if (process.env.BASE_URL) {
     await page.goto(publicSample);
     expect((await api.get(publicMedia)).status()).toBe(404);
     await page.getByRole("link", { name: "照片", exact: true }).click();
+    await expect(page).toHaveURL(/\/photos$/);
     await expect(page.getByRole("img", { name: "合成授权照片" })).toHaveCount(0);
   });
 
@@ -89,10 +91,10 @@ if (process.env.BASE_URL) {
   }, info) => {
     await page.getByRole("button", { name: "待审核", exact: true }).click();
     await page.getByRole("link", { name: "表格" }).click();
-    const other = page.waitForEvent("popup");
-    await page.evaluate(() => { window.open(location.href); });
-    const stale = await other;
-    await stale.waitForLoadState("load");
+    await expect(page).toHaveURL(/state=pending.*view=table/);
+    await page.waitForLoadState("load");
+    const stale = await context.newPage();
+    await stale.goto(page.url());
     await stale.getByRole("button", { name: "打开记录" }).click();
     const oldPanel = stale.getByRole("dialog");
     await oldPanel.getByLabel("照片 1 标题").fill("过期的标题");
@@ -121,6 +123,7 @@ if (process.env.BASE_URL) {
     await context.clearCookies({ name: "memorial_sample" });
     await page.goto(publicSample);
     await page.getByRole("link", { name: "照片", exact: true }).click();
+    await expect(page).toHaveURL(/\/photos$/);
     const image = page.getByRole("img", { name: "无日期的合成照片" });
     await expect(image).toBeVisible();
     await expect.poll(() => image.evaluate((element: HTMLImageElement) => element.naturalWidth)).toBeGreaterThan(0);
