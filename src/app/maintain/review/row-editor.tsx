@@ -86,6 +86,7 @@ export function RecordEditor({ record, query, columns }: { record: ContentRecord
       for (const [name, value] of Object.entries(fields)) data.set(id + "/" + name, value);
     }
     setBusy(true);
+    setFeedback(approve ? "正在审核并核对图片…" : "正在保存改动…");
     try {
       const result = await applyRecord(record.id, current.bindings, current.items, data, approve);
       if (!result.ok) { setFeedback(result.message); return; }
@@ -141,7 +142,7 @@ export function RecordEditor({ record, query, columns }: { record: ContentRecord
         })}
         <a href={"#" + recordId}>投稿详情</a>
       </div>;
-      case "actions": return <form id={formId} data-row-editor="" className={styles.save} onSubmit={submit}
+      case "actions": return <form id={formId} data-row-editor="" aria-busy={busy} className={styles.save} onSubmit={submit}
         action={submitRecord.bind(null, query, record.id, current.bindings, current.items)}>
         {record.state === "approved" && <input type="hidden" name="revision" value="1" />}
         {editable && <>

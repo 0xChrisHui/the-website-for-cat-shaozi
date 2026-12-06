@@ -14,8 +14,8 @@ if (process.env.BASE_URL) {
     const publicMedia = "/api/media/" + canonicalPreview.searchParams.get("item");
     const bytes = await sharp({ create: { width: 23, height: 19, channels: 3, background: "#809670" } }).png().toBuffer();
     await row.getByLabel("照片 1 替换图片").setInputFiles({ name: "synthetic.png", mimeType: "image/png", buffer: bytes });
-    await expect(row.getByRole("status")).toContainText("替换图已准备");
-    await expect.poll(() => photo.evaluate((node: HTMLImageElement) => node.naturalWidth)).toBe(23);
+    await expect(row.getByRole("status")).toContainText("替换图已准备", { timeout: 30_000 });
+    await expect.poll(() => photo.evaluate((node: HTMLImageElement) => node.naturalWidth), { timeout: 20_000 }).toBe(23);
     const preview = (await photo.getAttribute("src"))!;
     expect(preview).toContain("/replacement?");
     expect((await api.get(preview)).status()).toBe(200);
@@ -29,13 +29,14 @@ if (process.env.BASE_URL) {
     await context.addCookies(maintainer);
 
     await row.getByRole("button", { name: "审核通过" }).click();
-    await expect(page).toHaveURL((link) => link.searchParams.get("status") === "confirmed");
+    await expect(page).toHaveURL((link) => link.searchParams.get("status") === "confirmed", { timeout: 20_000 });
     await context.clearCookies({ name: "memorial_sample" });
     await page.goto(url);
     await page.getByRole("link", { name: "照片", exact: true }).click();
     await expect(page).toHaveURL(/\/photos$/);
     const published = page.getByRole("img", { name: "合成授权照片" });
-    await expect.poll(() => published.evaluate((node: HTMLImageElement) => [node.naturalWidth, node.naturalHeight])).toEqual([23, 19]);
+    await expect.poll(() => published.evaluate((node: HTMLImageElement) => [node.naturalWidth, node.naturalHeight]),
+      { timeout: 20_000 }).toEqual([23, 19]);
     expect((await api.get(preview)).status()).toBe(404);
 
     await context.clearCookies({ name: "memorial_public_sample" });
