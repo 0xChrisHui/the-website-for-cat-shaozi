@@ -63,6 +63,11 @@ it("accepts a production diary only at its own origin with the production creden
   vi.stubEnv("PROD_CALLBACK_ORIGIN", productionOrigin);
   vi.stubEnv("GROK_INTAKE_TOKEN", productionToken);
   const auth = { base: productionOrigin, authorization: productionToken };
+  expect((await prepare(request("prepare", auth))).status).toBe(404);
+  expect((await submit(request("submit", auth))).status).toBe(404);
+  expect(issueSignedToken).not.toHaveBeenCalled();
+  vi.stubEnv("BLOB_READ_WRITE_TOKEN", ["vercel", "blob", "rw", "synthetic", "fixture"].join("_"));
+  vi.stubEnv("BLOB_STORE_HOST", "synthetic.private.blob.vercel-storage.com");
   expect((await submit(request("submit", { authorization: productionToken }))).status).toBe(404);
   expect((await submit(request("submit", { base: productionOrigin }))).status).toBe(401);
   expect((await submit(request("submit", { ...auth, email: "unlisted@example.invalid" }))).status).toBe(403);
@@ -88,6 +93,8 @@ it("issues one private production photo grant in the production worker namespace
   vi.stubEnv("PROD_CALLBACK_ORIGIN", productionOrigin);
   vi.stubEnv("GROK_INTAKE_TOKEN", productionToken);
   issueSignedToken.mockResolvedValueOnce("signed-test-grant");
+  vi.stubEnv("BLOB_READ_WRITE_TOKEN", ["vercel", "blob", "rw", "synthetic", "fixture"].join("_"));
+  vi.stubEnv("BLOB_STORE_HOST", "synthetic.private.blob.vercel-storage.com");
   presignUrl.mockResolvedValueOnce({ presignedUrl: productionOrigin + "/signed-upload" });
   const query = vi.fn().mockResolvedValue({ rows: [{ count: 0, bytes: "0" }] });
   queryRows.mockResolvedValueOnce([{ requests: 0, bytes: "0" }]);

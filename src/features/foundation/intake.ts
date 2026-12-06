@@ -3,6 +3,7 @@ import { issueSignedToken, presignUrl } from "@vercel/blob";
 import { z } from "zod";
 import { intakeEventSchema, intakeEventStorageKey, prepareUploadSchema, stage0IntakeSource, type FileRef } from "@/lib/contracts/intake";
 import { readSiteEnv } from "@/lib/env";
+import { matchesPrivateBlobStore } from "@/lib/adapters/blob";
 import { queryRows, withWebsiteDb, type BusinessRow } from "@/lib/supabase/database";
 import { mailRestrictions } from "@/features/intake/mail-restrictions";
 import { hidden } from "./samples";
@@ -54,6 +55,7 @@ export async function receiveIntake(request: Request, phase: "prepare" | "submit
   const token = production ? env.GROK_INTAKE_TOKEN : env.STAGE0_INTAKE_TOKEN;
   if (!origin || !token || !env.GROK_SENDER_SHA256 ||
       !env.BLOB_READ_WRITE_TOKEN || !env.BLOB_STORE_HOST) return hidden();
+  if (production && !matchesPrivateBlobStore(env.BLOB_READ_WRITE_TOKEN, env.BLOB_STORE_HOST)) return hidden();
   const requestOrigin = new URL(request.url).origin;
   if (requestOrigin !== new URL(origin).origin) return hidden();
   if (!secretsMatch(request.headers.get("authorization"), "Bearer " + token)) {
