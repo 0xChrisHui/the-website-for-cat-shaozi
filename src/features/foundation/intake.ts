@@ -139,8 +139,8 @@ export async function sampleIntake(request: Request, phase: "prepare" | "submit"
         `, [file.objectKey, input.eventId, sender, position, file.mediaType, file.sizeBytes, file.sha256]);
         if (verified.rowCount !== 1) throw new IntakeError(400);
       }
-      await db.query("insert into submissions(id,event_id,sender_hash,received_at,source) values($1,$2,$3,$4,$5)",
-        [submissionId, storedEventId, sender, input.receivedAt, stage0IntakeSource]);
+      await db.query("insert into submissions(id,event_id,sender_hash,received_at,source,original_text) values($1,$2,$3,$4,$5,$6)",
+        [submissionId, storedEventId, sender, input.receivedAt, stage0IntakeSource, input.originalText ?? null]);
       for (const { position, diaryText } of diaries) {
         const itemId = randomUUID();
         await db.query("insert into items(id,submission_id,position,kind) values($1,$2,$3,'diary')",
