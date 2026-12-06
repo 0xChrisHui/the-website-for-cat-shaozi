@@ -22,7 +22,10 @@ async function previewSchema() {
     ...init, headers: { ...headers, ...init?.headers }, redirect: "error", signal: AbortSignal.timeout(10_000),
   });
   requireResult((await call("/api/debug/samples/schema", { method: "POST" })).status === 404, "platform header alone is denied");
-  const signIn = await call("/api/debug/samples/session", { method: "POST" });
+  requireResult((await call("/api/debug/samples/session", { method: "POST" })).status === 404, "sample session requires automation authorization");
+  const signIn = await call("/api/debug/samples/session", {
+    method: "POST", headers: { authorization: "Bearer " + secret },
+  });
   requireResult(signIn.ok, "signed sample session");
   const cookie = signIn.headers.getSetCookie().find((line) => line.startsWith("memorial_sample="))?.split(";")[0];
   const { runId } = await signIn.json();

@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   query: vi.fn(),
   queryRows: vi.fn(),
   withWebsiteDb: vi.fn(),
+  sender: undefined as string | undefined,
 }));
 
 vi.mock("@/features/foundation/samples", () => ({
@@ -33,7 +34,7 @@ vi.mock("@/features/intake/review-display", async (importOriginal) => ({
 vi.mock("@/lib/env", () => ({
   readSiteEnv: () => ({
     environment: "development", DATABASE_URL: "synthetic", SUPABASE_PROJECT_REF: "synthetic",
-    EXPECTED_DATABASE_HOST: "synthetic.invalid", GROK_SENDER_SHA256: "1".repeat(64),
+    EXPECTED_DATABASE_HOST: "synthetic.invalid", GROK_SENDER_SHA256: mocks.sender,
     BLOB_READ_WRITE_TOKEN: "synthetic", BLOB_STORE_HOST: "example.invalid",
   }),
 }));
@@ -64,6 +65,7 @@ function current(row: ReviewItem) {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  mocks.sender = "1".repeat(64);
   mocks.readSample.mockResolvedValue(null);
   mocks.readPublicSample.mockResolvedValue(null);
   mocks.requireMaintainer.mockResolvedValue({ id: "synthetic" });
@@ -166,9 +168,12 @@ describe("manual confirmation", () => {
     expect(mocks.query.mock.calls.some(([sql]) => sql.includes("insert into approvals"))).toBe(false);
   });
 
-  it("does not approve an unknown sender or request any permanent work", async () => {
-    mocks.queryRows.mockResolvedValueOnce([{ sender_hash: "2".repeat(64) }]);
-    await expect(approveSubmission(input)).rejects.toBeInstanceOf(ReviewConflict);
+  it("allows the detail form to approve a received submission from another sender", async () => {
+    mocks.queryRows.mockResolvedValueOnce([{ sender_hash: "2".repeat(64) }]).mockResolvedValueOnce([item]);
+    await expect(approveSubmission(input)).resolves.toMatchObject([{ source: "manual" }]);
+  });
+
+  it("does not request permanent work without the required rights", async () => {
     current(item);
     await expect(approveSubmission({ ...input, decisions: [{ ...decision, arweave: true }] }))
       .rejects.toBeInstanceOf(ReviewConflict);
@@ -271,13 +276,17 @@ describe("one-click inbox approval", () => {
     expect(mocks.display).not.toHaveBeenCalled();
   });
 
-  it("rejects unauthorized sessions and a mismatching sender", async () => {
+  it("rejects unauthorized sessions", async () => {
     mocks.requireMaintainer.mockResolvedValueOnce(null);
     await expect(approveInbox(submissionId, inboxBinding())).rejects.toBeInstanceOf(ReviewConflict);
     expect(mocks.withWebsiteDb).not.toHaveBeenCalled();
+  });
+
+  it.each(["1".repeat(64), undefined])("approves manually with sender setting %s", async (sender) => {
+    mocks.sender = sender;
     inbox([firstPhoto, secondPhoto], [], "2".repeat(64));
-    await expect(approveInbox(submissionId, inboxBinding())).rejects.toBeInstanceOf(ReviewConflict);
-    expect(mocks.display).not.toHaveBeenCalled();
+    await approveInbox(submissionId, inboxBinding());
+    expect(mocks.query.mock.calls.filter(([sql]) => sql.includes("insert into approvals"))).toHaveLength(2);
   });
 
   it("rejects approval if the exact derivative cannot be read", async () => {

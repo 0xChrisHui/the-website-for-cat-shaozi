@@ -9,6 +9,7 @@ test("首页与匿名时间线", async ({ page, pageErrors, api }, info) => {
   await assertPage(page, pageErrors, info);
   await page.getByRole("link", { name: "时间线", exact: true }).click();
   await expect(page.getByRole("heading", { name: "时间线" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "维护后台" })).toHaveCount(0);
 
   if (showsFallback) {
     await expect(page.getByText("预览样片与虚构日记")).toBeVisible();
@@ -26,10 +27,11 @@ test("首页与匿名时间线", async ({ page, pageErrors, api }, info) => {
   await assertPage(page, pageErrors, info);
 });
 
-test("Preview 样本登录、投稿待办和退出", async ({ page, pageErrors }, info) => {
+test("自动验收会话、投稿待办和退出", async ({ page, startSample, pageErrors }, info) => {
   await page.goto("/maintain");
   await expect(page.getByRole("heading", { name: "维护者登录" })).toBeVisible();
-  await page.getByRole("button", { name: "样本登录" }).click();
+  await expect(page.getByRole("button", { name: "样本登录" })).toHaveCount(0);
+  await startSample();
   await expect(page.getByRole("heading", { name: "维护后台" })).toBeVisible();
   await assertPage(page, pageErrors, info);
   await page.getByRole("link", { name: "投稿待办" }).click();
@@ -41,7 +43,7 @@ test("Preview 样本登录、投稿待办和退出", async ({ page, pageErrors }
 
   await page.goto("/timeline");
   await expect(page.getByRole("heading", { name: "投稿草稿" })).toHaveCount(0);
-  await page.getByRole("link", { name: "维护后台" }).click();
+  await page.goto("/maintain");
   await page.getByRole("button", { name: "退出登录" }).click();
   await expect(page.getByRole("heading", { name: "维护者登录" })).toBeVisible();
 });

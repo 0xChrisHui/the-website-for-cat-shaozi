@@ -1,4 +1,3 @@
-import { sampleLogin } from "@/app/maintain/login/actions";
 import { notFound } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { diagnosticsEnabled } from "@/lib/env";
@@ -19,7 +18,6 @@ export default async function SamplePage() {
   const rows = await realSamples();
   return <>
     <h1 className="font-heading text-2xl">查看样本</h1>
-    <form action={sampleLogin}><Button type="submit">新建合成样本</Button></form>
     <ul className="space-y-2 break-all">{rows.map((row) =>
       <li key={row.id}>{row.event_id} · {row.count} 件已入库</li>)}</ul>
   </>;

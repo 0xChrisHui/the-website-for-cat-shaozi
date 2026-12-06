@@ -3,7 +3,9 @@ import { cookies, headers } from "next/headers";
 import { z } from "zod";
 import { diagnosticsEnabled, readSiteEnv } from "@/lib/env";
 
-const sessionSchema = z.object({ runId: z.uuid(), expires: z.number().int(), saved: z.boolean() }).strict();
+const sessionSchema = z.object({
+  runId: z.uuid(), expires: z.number().int(), saved: z.boolean(), audience: z.literal("sample-automation"),
+}).strict().transform(({ runId, expires, saved }) => ({ runId, expires, saved }));
 const publicSessionSchema = z.object({ runId: z.uuid(), expires: z.number().int(), audience: z.literal("public-sample") }).strict();
 type Sample = z.infer<typeof sessionSchema>;
 export const sampleCookieName = "memorial_sample";
@@ -66,7 +68,7 @@ async function setSampleCookie(name: string, ticket: string, expires: number) {
 export async function writeSample(session: Sample = { runId: randomUUID(), expires: Date.now() + lifetime * 1000, saved: false }) {
   const secret = sampleSecret();
   if (!secret) return null;
-  await setSampleCookie(sampleCookieName, signTicket(session, secret), session.expires);
+  await setSampleCookie(sampleCookieName, signTicket({ ...session, audience: "sample-automation" }, secret), session.expires);
   return session;
 }
 
