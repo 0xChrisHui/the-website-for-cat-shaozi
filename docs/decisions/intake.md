@@ -77,8 +77,16 @@ The protected contract and executor proposal and the separate trusted schema-gen
 
 ### Needs the maintainer (`must_human`)
 
-Ask the maintainer to decide, in order:
+The branch is in `needs-human`. The Cezar run `914f584f-c0e9-4816-b156-d597a9880632` recorded that mode at event 493 after the decision step. Cezar autosaved the module work at `8baef1c66dc5c77722f28f810f420190269c3025` on integration baseline `fe0190bb7d36a0902f8712854750df16d917c5a7`. The autosave contains the migration, SQL fixture, route tests and decision notes. The approved card at `dc57a667945609493ea3574580e8b3ffed3fa231` assigns the shared submit contract and executor to the protected-path process.
 
-1. Approve the protected-path change that adds optional nullable `originalText` to `src/lib/contracts/intake.ts` and writes it in the `src/features/foundation/intake.ts` transaction. The reviewed draft is in the Cezar artifacts.
-2. Approve trusted type-generator support for PostgreSQL `pg_catalog._text`, which the generator currently rejects for `tags`. Until then, trusted rehearsal cannot verify the new migration.
-3. Approve applying the migration to the shared test schema. Do this before enabling the executor, then update the real test sender to send the optional text field. Verify against one reviewed test deployment SHA.
+The checked-in `.github/scripts/schema-types.mjs` looks up scalar types. PostgreSQL reports `tags text[]` as `ARRAY`, with UDT `pg_catalog._text`, so schema type generation stopped with `Add the column type to the trusted type generator` (event 431). The additive SQL itself passed on disposable PostgreSQL 16, including old rows, explicit NULL, multiple tags, receipt time, original references and restricted roles (event 358). The frozen install, 193 verification tests and four desktop and mobile intake checks passed locally (events 63, 301 and 404). In an isolated copy, the generator proposal emitted both nullable columns and the executor proposal passed nine PostgreSQL route tests covering legacy senders, undated originals, corrupt attachment recovery, transaction rollback and replay (events 397 and 431). The PR, trusted schema rehearsal and deployed sender still need evidence for their exact SHAs.
+
+#### Decisions and recommendation
+
+1. Approve independent review of `intake-schema-generator-proposal.patch` from Cezar Assets. Scope the change to `pg_catalog._text` and keep the error for unsupported types. Use the existing trusted workflow for the test migration and regenerate the protected database types from its artifact. Review `intake-rehearsed-database.types.ts` as local comparison evidence.
+2. Approve a separate protected change from `intake-foundation-proposal.patch` for `src/lib/contracts/intake.ts` and `src/features/foundation/intake.ts`. Preserve the optional nullable field, existing size limits, upload authorization and source-plus-event deduplication. Coordinate the optional field with the existing real test sender.
+3. Authorize the additive migration on the shared test schema through the trusted workflow after generator approval. Verify the migration before deploying the executor, then update the test sender and rerun the intake acceptance on the reviewed test deployment. Tie independent review, required checks and Preview to the applicable full PR head and record the trusted schema result and sender acceptance against the deployed integration SHA. Refresh evidence on each new head.
+
+#### If approval is declined or deferred
+
+Keep the intake branch as a draft and retain the local patches and synthetic evidence. If generator support or shared test migration is declined, leave the migration and dependent executor out of integration. If the contract or sender change is declined, keep the current sender and intake behavior and mark original-text acceptance pending. Continue the separate memorial task on the current integration schema for work that passes its own checks with existing fields and synthetic fixtures. Defer cases that require the new columns and leave combined F2 acceptance open until the approved intake changes are verified together on a test deployment.
