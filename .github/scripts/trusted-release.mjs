@@ -30,6 +30,29 @@ function isMaintainer(login) {
 }
 
 const approvedFoundationRepairs = new Map([
+  [68, {
+    branch: "ops/production-content-intake",
+    reviewedBase: "a7707952f6034984a6907fc1f1346759014f7629",
+    reviewedHead: "f0b8ba4689a31daeb7b61305ad6d490fd3f54eb5",
+    paths: [
+      "src/app/api/intake/prepare/route.ts",
+      "src/app/api/intake/routes.test.ts",
+      "src/app/api/intake/submit/route.ts",
+      "src/features/foundation/intake-originals.test.ts",
+      "src/features/foundation/intake-originals.ts",
+      "src/features/foundation/intake.ts",
+      "src/features/foundation/worker.ts",
+      "src/features/intake/review-display.ts",
+      "src/lib/adapters/blob.ts",
+      "src/lib/env.ts",
+    ],
+  }],
+  [63, {
+    branch: "fix/foundation-2604",
+    reviewedBase: "3e84b2fa02f9d95db8865ac851f03f7c5f9094aa",
+    reviewedHead: "fa1a672c2e162c7cfdb415fd8b5aec27f2767e93",
+    paths: ["package.json", "pnpm-lock.yaml"],
+  }],
   [23, {
     branch: "ops/f2-public-sample-ticket",
     reviewedBase: "a9ad0f0fe5f391b2e9da590b8025cd81f8b198de",
@@ -348,7 +371,11 @@ function releasesThrough(target, requireChecks = true) {
         continue;
       }
     }
-    requireEvidence(fields.length === 2 && pr?.base.ref === "integration" && pr.head.repo?.full_name === repository,
+    // PR 63 was merged with both parents. Pin the entire commit and both parents.
+    const recordedDependencyMerge = pr?.number === 63 && sha === "04b4b237bb49c287e2d53bd459cdbadba54f10e5" &&
+      fields.length === 3 && fields[1] === "9909b47c3aad18a80daea5ec66224492519891c7" &&
+      fields[2] === pr.head.sha && isApprovedFoundationRepair(pr, fields[1], sha);
+    requireEvidence((fields.length === 2 || recordedDependencyMerge) && pr?.base.ref === "integration" && pr.head.repo?.full_name === repository,
       "Expected a single squash-merged pull request for " + sha);
     const branch = pr.head.ref;
     const owner = /^(?:module\/|fix\/)(intake|memorial|permanent|exports)(?:-[1-9][0-9]*)?$/.exec(branch)?.[1];
