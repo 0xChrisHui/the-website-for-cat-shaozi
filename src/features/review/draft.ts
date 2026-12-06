@@ -41,8 +41,8 @@ export async function saveReviewDraft(submissionId: string, binding: unknown, fo
       }
       const { rows: [diary] } = await db.query<{ item_id: string }>(`
         with diary as (
-          insert into items (submission_id,position,kind)
-          select $1,coalesce(max(position) + 1,0),'diary' from items where submission_id=$1
+          insert into items (submission_id,position,kind,exclusion)
+          select $1,coalesce(max(position) + 1,0),'diary','explicit' from items where submission_id=$1
           returning id
         )
         insert into item_versions (item_id,version,local_date,diary_text)

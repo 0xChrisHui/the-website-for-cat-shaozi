@@ -413,6 +413,8 @@ it("saves a workbench-authored diary as its own private pending item", async () 
   mocks.query.mockImplementation((sql: string, parameters?: unknown[]) =>
     sql.includes("insert into items") ? Promise.resolve({ rows: [{ item_id: secondId }] }) : query(sql, parameters));
   await saveReviewDraft(submissionId, [itemId, versionId, photo.draft_version, draftToken(photo)], form);
+  expect(mocks.query).toHaveBeenCalledWith(expect.stringContaining("'diary','explicit'"),
+    [submissionId, null, "合成补写日记"]);
   expect(mocks.query).toHaveBeenCalledWith(expect.stringContaining("insert into item_versions"),
     [submissionId, null, "合成补写日记"]);
   expect(mocks.query).toHaveBeenCalledWith(expect.stringContaining("values ($1,false,false)"), [secondId]);
