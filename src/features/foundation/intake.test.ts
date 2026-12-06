@@ -37,7 +37,7 @@ const photo = {
 };
 const commonDateHint = " 大概周六 ";
 
-function submit(items: unknown[], email = sender, restrictionQuotes?: string[]) {
+function submit(items: unknown[], email = sender, restrictionQuotes?: string[], originalText?: string | null) {
   return sampleIntake(new Request(origin + "/api/intake/submit", {
     method: "POST",
     headers: { authorization: "Bearer " + token, "content-type": "application/json" },
@@ -47,6 +47,7 @@ function submit(items: unknown[], email = sender, restrictionQuotes?: string[]) 
       sender: email,
       commonDateHint,
       restrictionQuotes,
+      originalText,
       items,
     }),
   }), "submit");
@@ -78,7 +79,7 @@ it("queues only original photos and stores verbatim diary text and hints with th
   expect(response.status).toBe(202);
   const { submissionId, jobId } = await response.json();
   expect(statements("insert into submissions")).toEqual([
-    [expect.any(String), [submissionId, "synthetic-email", senderHash(sender), "2026-01-01T17:00:00Z", "stage0-grok"]],
+    [expect.any(String), [submissionId, "synthetic-email", senderHash(sender), "2026-01-01T17:00:00Z", "stage0-grok", null]],
   ]);
   expect(statements("update stage0_uploads")).toEqual([[expect.any(String), [
     photo.attachmentRef.objectKey, "synthetic-email", senderHash(sender), 5,
@@ -105,6 +106,36 @@ it("queues only original photos and stores verbatim diary text and hints with th
     read: vi.fn(), remove: vi.fn(),
   })).not.toBeNull();
   expect(statements("insert into approvals")).toHaveLength(0);
+});
+
+it("preserves original mail separately from the diary and keeps the first original on replay", async () => {
+  const original = "  测试邮件原文\r\n\nSecond paragraph.  ";
+  const accepted = await submit([diary, photo], sender, undefined, original);
+  expect(accepted.status).toBe(202);
+  const { submissionId, jobId } = await accepted.json();
+
+  const submissionWrites = statements("insert into submissions");
+  expect(submissionWrites).toEqual([[
+    expect.stringContaining("original_text"),
+    [submissionId, "synthetic-email", senderHash(sender), "2026-01-01T17:00:00Z", "stage0-grok", original],
+  ]]);
+  const diaryWrites = statements("insert into item_versions");
+  expect(diaryWrites).toEqual([[expect.any(String), [expect.any(String), diary.diaryText]]]);
+
+  query.mockImplementation((sql: string) => ({
+    rowCount: 1,
+    rows: sql.includes("select s.id") ? [{ id: submissionId, job_id: jobId, sender_hash: senderHash(sender) }] : [],
+  }));
+  const replay = await submit([diary, photo], sender, undefined, "Replacement original");
+  expect(replay.status).toBe(200);
+  expect(await replay.json()).toEqual({ submissionId, jobId, duplicate: true });
+  expect(statements("insert into submissions")).toEqual(submissionWrites);
+});
+
+it("rejects a NUL in original text before opening the intake transaction", async () => {
+  const response = await submit([photo], sender, undefined, "Invalid\u0000original");
+  expect(response.status).toBe(400);
+  expect(transaction).not.toHaveBeenCalled();
 });
 
 it("records diary-only submissions as done without claiming an upload", async () => {
