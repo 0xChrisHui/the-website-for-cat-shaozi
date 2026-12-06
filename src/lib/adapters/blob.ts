@@ -1,6 +1,11 @@
 import { get } from "@vercel/blob";
 import type { BlobAdapter } from "./sandbox";
 
+export function matchesPrivateBlobStore(token: string, host: string) {
+  const store = /^vercel_blob_rw_([A-Za-z0-9]{1,63})_[A-Za-z0-9_-]+$/.exec(token)?.[1];
+  return Boolean(store && host === store.toLowerCase() + ".private.blob.vercel-storage.com");
+}
+
 export function createBlobReader(config: { token?: string; storeHost?: string; mock: boolean; signal?: AbortSignal }): BlobAdapter {
   return { async read(key) {
     if (config.mock) return new Blob([key]).stream();

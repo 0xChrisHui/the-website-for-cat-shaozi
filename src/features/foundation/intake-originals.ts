@@ -5,13 +5,9 @@ import { fileRefSchema, type FileRef } from "@/lib/contracts/intake";
 import type { BusinessRow } from "@/lib/supabase/database";
 import { saveOriginal } from "./originals";
 
-const stagePrefix = "stage0/test/";
-const stagedFileSchema = fileRefSchema.refine(({ objectKey }) =>
-  objectKey.startsWith(stagePrefix) && z.uuid().safeParse(objectKey.slice(stagePrefix.length)).success,
-);
 const payloadSchema = z.object({
   submissionId: z.uuid(),
-  items: z.array(z.object({ position: z.number().int().min(0).max(99), attachmentRef: stagedFileSchema })).min(1).max(100),
+  items: z.array(z.object({ position: z.number().int().min(0).max(99), attachmentRef: fileRefSchema })).min(1).max(100),
 }).refine(({ items }) => new Set(items.map(({ position }) => position)).size === items.length);
 
 type OriginalResult =
@@ -23,10 +19,14 @@ interface Staging {
   remove(key: string): Promise<void>;
 }
 
-export function bindIntakeOriginals(db: Pick<PoolClient, "query">, input: unknown, root: string, staging: Staging) {
+export function bindIntakeOriginals(db: Pick<PoolClient, "query">, input: unknown, root: string, staging: Staging,
+  instance: "test" | "prod" = "test") {
   const parsed = payloadSchema.safeParse(input);
   if (!parsed.success) return null;
   const { submissionId, items } = parsed.data;
+  const prefix = "stage0/" + instance + "/";
+  if (!items.every(({ attachmentRef: { objectKey } }) =>
+    objectKey.startsWith(prefix) && z.uuid().safeParse(objectKey.slice(prefix.length)).success)) return null;
 
   async function persist(): Promise<OriginalResult[]> {
     const results: OriginalResult[] = [];

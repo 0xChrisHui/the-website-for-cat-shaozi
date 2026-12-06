@@ -5,6 +5,7 @@ import { z } from "zod";
 import { readCheckedOriginal } from "@/features/foundation/originals";
 import { displayKey } from "@/features/public/media-key";
 import { fileRefSchema, stage0IntakeSource } from "@/lib/contracts/intake";
+import { matchesPrivateBlobStore } from "@/lib/adapters/blob";
 
 export const displayJobKind = "intake.review-display";
 export const displayBinding = z.strictObject({ itemId: z.uuid(), versionId: z.uuid() });
@@ -12,8 +13,7 @@ const maxSide = 1600;
 const maxBytes = 4 * 1024 * 1024;
 
 export function reviewDisplayBlob(token: string, host: string) {
-  const store = /^vercel_blob_rw_([A-Za-z0-9]{1,63})_[A-Za-z0-9_-]+$/.exec(token)?.[1];
-  if (!store || host !== store.toLowerCase() + ".private.blob.vercel-storage.com") {
+  if (!matchesPrivateBlobStore(token, host)) {
     throw new Error("Review Blob store mismatch");
   }
 
