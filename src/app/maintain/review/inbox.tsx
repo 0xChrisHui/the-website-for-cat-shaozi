@@ -113,6 +113,7 @@ export async function ReviewInbox({ scope, status, query }: { scope: ReviewScope
             className="w-full rounded-md border bg-background p-2" maxLength={4000} /></label>
           {(!photo || item.id === diaryTarget) && <label className="grid gap-1">日记正文 <textarea name="diary" rows={5} defaultValue={item.diary_text ?? ""}
             className="w-full rounded-md border bg-background p-2" maxLength={64000} /></label>}
+          {photo && item.id === diaryTarget && <p className="text-sm">补写的日记仅在后台可见。</p>}
           <InboxButton label="保存待审" pendingLabel="正在保存…" />
         </form>}
       </li>;

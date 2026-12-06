@@ -4,7 +4,7 @@ import { lockExportScope } from "@/features/foundation/private-export";
 import { withWebsiteDb } from "@/lib/supabase/database";
 import { z } from "zod";
 import { draftBinding, ReviewConflict, ReviewPreparationRequired } from "./approve";
-import { draftToken, inboxMetadata } from "./inbox-policy";
+import { draftToken } from "./inbox-policy";
 import { readRealPreparation } from "./mail-preparation";
 import { findSubmission, readReviewItems, reviewScope } from "./store";
 
@@ -39,12 +39,6 @@ export async function saveReviewDraft(submissionId: string, binding: unknown, fo
       if (setup.active || setup.status === "needs_attention" || setup.missingPhotos(items)) {
         throw new ReviewPreparationRequired();
       }
-      // A new submission-wide diary cannot inherit broader visibility than its source.
-      const publicView = live.every((entry) => {
-        const { restrictions } = inboxMetadata(entry, setup.metadata(entry.position), setup.found);
-        return entry.exclusion === "none" && !restrictions.site && !restrictions.uncertain &&
-          (entry.rights?.public_view ?? entry.version_number === 1);
-      });
       const { rows: [diary] } = await db.query<{ item_id: string }>(`
         with diary as (
           insert into items (submission_id,position,kind)
@@ -55,8 +49,9 @@ export async function saveReviewDraft(submissionId: string, binding: unknown, fo
         select id,1,$2,$3 from diary returning item_id
       `, [submissionId, localDate, diaryText]);
       if (!diary) throw new ReviewConflict();
-      await db.query("insert into item_usage_rights (item_id,public_view,private_export) values ($1,$2,false)",
-        [diary.item_id, publicView]);
+      // A maintainer-authored diary has no sender grant for publication.
+      await db.query("insert into item_usage_rights (item_id,public_view,private_export) values ($1,false,false)",
+        [diary.item_id]);
     }
     // Touch the current version even for copy-only edits so its xmin changes with the display row.
     await db.query("update item_versions set local_date=$2, diary_text=$3 where id=$1",

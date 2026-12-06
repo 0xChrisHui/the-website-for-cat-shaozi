@@ -114,7 +114,7 @@ if (process.env.BASE_URL) {
     await expect(stale.getByRole("status")).toContainText("操作未保存");
     await stale.close();
 
-    await page.reload();
+    await page.goto("/maintain?state=pending&view=table");
     await page.getByRole("button", { name: "打开记录" }).click();
     await expect(panel.getByLabel("照片 1 日期")).toHaveValue("");
     await expect(panel.getByLabel("照片 1 标题")).toHaveValue("无日期的合成照片");
@@ -123,7 +123,8 @@ if (process.env.BASE_URL) {
     await expect(diaryEditor).toHaveValue("合成日记的当前修订。");
     await diaryEditor.fill("");
     await panel.locator("form").filter({ has: diaryEditor }).getByRole("button", { name: "保存待审" }).click();
-    await expect(page.getByRole("status")).toContainText("已保存待审");
+    await expect(page).toHaveURL((url) => url.searchParams.get("status") === "saved");
+    await page.reload();
     await page.getByRole("button", { name: "打开记录" }).click();
     await expect(diaryEditor).toHaveValue("");
 

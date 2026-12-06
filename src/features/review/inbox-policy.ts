@@ -3,11 +3,11 @@ import type { RestrictionFlags } from "@/features/intake/mail-restrictions";
 import type { ReviewItem } from "./review-rows";
 
 export function inboxRights(item: ReviewItem, restrictions: RestrictionFlags) {
-  if (item.withdrawn_at || item.approval || item.historical_approval) return null;
+  if (item.withdrawn_at || item.approval || item.historical_approval || item.exclusion === "ambiguous" ||
+      restrictions.uncertain) return null;
   if (item.kind === "diary" && !item.diary_text?.trim()) {
     return { publicView: false, privateExport: false, arweave: false, nft: false };
   }
-  if (item.exclusion === "ambiguous" || restrictions.uncertain) return null;
   const { rights } = item;
   if (item.exclusion === "explicit") {
     return { publicView: false, privateExport: rights?.private_export === true && !restrictions.zip, arweave: false, nft: false };

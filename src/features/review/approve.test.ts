@@ -401,8 +401,8 @@ it.each([false, true])("resolves a cleared diary without publishing it (with pho
   ]);
 });
 
-it.each([false, true])("saves a new diary as its own pending item (private photo: %s)", async (privatePhoto) => {
-  const photo: ReviewItem = { ...firstPhoto, exclusion: privatePhoto ? "explicit" : "none" };
+it("saves a workbench-authored diary as its own private pending item", async () => {
+  const photo = firstPhoto;
   const form = new FormData();
   form.set("date", "");
   form.set("title", "");
@@ -415,8 +415,7 @@ it.each([false, true])("saves a new diary as its own pending item (private photo
   await saveReviewDraft(submissionId, [itemId, versionId, photo.draft_version, draftToken(photo)], form);
   expect(mocks.query).toHaveBeenCalledWith(expect.stringContaining("insert into item_versions"),
     [submissionId, null, "合成补写日记"]);
-  expect(mocks.query).toHaveBeenCalledWith(expect.stringContaining("insert into item_usage_rights"),
-    [secondId, !privatePhoto]);
+  expect(mocks.query).toHaveBeenCalledWith(expect.stringContaining("values ($1,false,false)"), [secondId]);
   expect(mocks.query.mock.calls.some(([sql]) => sql.includes("insert into approvals"))).toBe(false);
 });
 
@@ -430,4 +429,13 @@ it("does not create a duplicate diary when a photo editor was opened before a di
   await expect(saveReviewDraft(submissionId, [itemId, versionId, firstPhoto.draft_version, draftToken(firstPhoto)], form))
     .rejects.toBeInstanceOf(ReviewConflict);
   expect(mocks.query.mock.calls.some(([sql]) => /insert into items|update item_versions/.test(sql))).toBe(false);
+});
+
+it("leaves a cleared but explicitly ambiguous diary pending for source review", async () => {
+  const diary = { ...secondPhoto, kind: "diary", diary_text: null, exclusion: "ambiguous" };
+  const rows = [firstPhoto, diary];
+  inbox(rows);
+  await approveInbox(submissionId, inboxBinding("/1111", null, rows));
+  const approvals = mocks.query.mock.calls.filter(([sql]) => sql.includes("insert into approvals"));
+  expect(approvals.map(([, params]) => params)).toEqual([[itemId, versionId, true, true, "manual"]]);
 });
