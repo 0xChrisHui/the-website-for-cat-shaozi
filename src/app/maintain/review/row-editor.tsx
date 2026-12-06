@@ -108,7 +108,7 @@ export function RecordEditor({ record, query, columns }: { record: ContentRecord
       const label = column === "diary" ? "日记正文" : item.label + " " + names[column];
       const value = edits[item.id]?.[column] ?? item[column];
       const attrs = { name: item.id + "/" + column, form: formId, "aria-label": label, value,
-        disabled: busy, readOnly: !item.editable };
+        disabled: busy, readOnly: !hydrated || !item.editable };
       return <label key={item.id} className={styles.field}>
         <span className={current.items.length === 1 && table ? "sr-only" : styles.itemLabel}>{item.label}{table ? "" : " · " + names[column]}</span>
         {column === "caption" || column === "diary"
@@ -133,7 +133,7 @@ export function RecordEditor({ record, query, columns }: { record: ContentRecord
               <input type="file" aria-label={item.label + " 替换图片"} accept="image/jpeg,image/png,image/webp" disabled={busy}
                 onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void replace(item, file); }} />
             </label>}
-            {item.replaceable && !hydrated && <small>正在加载换图控件…</small>}
+            {item.replaceable && !hydrated && <small>正在加载编辑控件…</small>}
             {uploadError === item.id && <button type="button" onClick={() => {
               setUploadError(undefined); mark(formId, dirty); setFeedback("");
             }}>取消本次替换</button>}
@@ -146,7 +146,7 @@ export function RecordEditor({ record, query, columns }: { record: ContentRecord
         {record.state === "approved" && <input type="hidden" name="revision" value="1" />}
         {editable && <>
           {(record.state !== "approved" || dirty) && <button name="intent" value="approve" type="submit" disabled={busy || Boolean(uploadError)}>审核通过</button>}
-          <button name="intent" value="save" type="submit" disabled={busy || Boolean(uploadError)}>{record.state === "approved" ? "保存修订" : "保存待审"}</button>
+          <button name="intent" value="save" type="submit" disabled={!hydrated || busy || Boolean(uploadError)}>{record.state === "approved" ? "保存修订" : "保存待审"}</button>
         </>}
         {dirty && <button type="button" disabled={busy} onClick={() => { clear(); setFeedback(""); }}>还原本行</button>}
         {feedback && <span role="status">{feedback}</span>}

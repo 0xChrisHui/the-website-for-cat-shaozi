@@ -132,6 +132,7 @@ if (process.env.BASE_URL) {
     await expect(page).toHaveURL(/state=pending.*view=table/);
     await expect(diaryEditor).toHaveValue("整条投稿保存的正文");
 
+    await expect(stalePhoto.getByLabel("照片 1 标题")).toHaveValue("过期的标题");
     await stalePhoto.getByRole("button", { name: "保存待审" }).click();
     await expect(stale.getByRole("status").filter({ hasText: "操作未保存" })).toBeVisible();
     await stale.close();
