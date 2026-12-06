@@ -1,5 +1,37 @@
 # 猫咪纪念网站实施计划
 
+## 第二轮 · 单页工作台
+
+**目标**　让维护者在 `/maintain` 完成看图、编辑、保存待审和人工批准，让访客直接浏览已获公开授权的照片。
+
+**决定来源**　[第二轮需求](requirements.md#第二轮需求基线)、[界面规则](../DESIGN.md#第二轮界面)、[任务卡及派发清单](round-two-f1.md)、[验收](acceptance-script.md)。本节约束优先于下方的一轮历史计划。
+
+### C2 · 开源选型
+
+在开工基线的 `package.json` 核对 Next.js **16.4.6**、React 和 React DOM **19.3.1**。现有组件已包括 `src/components/ui/table.tsx` 的语义表格、`src/components/ui/dialog.tsx` 的 Radix Dialog、`src/features/public/sample-photo.tsx` 的 Next Image 用法，以及 `src/app/maintain/review/inbox-controls.tsx` 的受保护图片预览。
+
+| 候选 | 版本、许可证 | 手机和键盘 | 私有照片与维护成本 |
+| --- | --- | --- | --- |
+| **现有组件 + 服务端筛选（采用）** | 沿用锁定的 Next.js、React 和本地 shadcn/ui 组件。上游 shadcn/ui 为 MIT。 | 默认用画册，手机单列。表格保留语义、列标题和可聚焦的记录操作。复用 Radix Dialog 实现焦点管理、Esc 关闭和关闭后回焦。 | 登录后走现有私有媒体路由，公开图继续走现有媒体代理。仅维护一套服务端查询与编辑表单，无新依赖。 |
+| shadcn/ui Data Table + TanStack Table | 两者为 MIT。核对时 `@tanstack/react-table@9.3.1` 声明 React ≥18，与当前 React 版本范围匹配。 | 提供排序、列筛选和分页的状态管理。手机列布局、表格标记和焦点仍由页面实现。 | 可接同一服务端接口，私图权限仍由网站负责。等出现跨列排序、更多筛选或分页交互需求时再评估。 |
+| React Data Grid | MIT。核对时 `7.0.0-beta.64` 声明 React 和 React DOM ^19.2，支持 SSR，仍属 beta。 | 提供键盘导航和单元格编辑。手机密集网格需要另调滚动、焦点与触摸行为。 | 私图须自写受保护单元格，审批仍需服务端动作。当前编辑包含看图和核对，页内整条编辑更合适。 |
+| Baserow | 核心 MIT。独立服务，和本站 Next.js、React 版本无直接依赖关系。 | 同表切换表格和画册可作交互参考。手机流转与键盘行为由该平台决定。 | 另行承接认证、私有文件和数据同步，增加部署与维护。本轮仅参考视图切换。 |
+
+资料见 [shadcn/ui Data Table](https://ui.shadcn.com/docs/components/data-table)、[shadcn/ui 许可证](https://github.com/shadcn-ui/ui/blob/main/LICENSE.md)、[TanStack Table](https://tanstack.com/table/latest/docs/overview)、[React Data Grid](https://github.com/Comcast/react-data-grid)、[Baserow 画册](https://baserow.io/user-docs/guide-to-gallery-view)和 [Baserow 许可证](https://gitlab.com/baserow/baserow/-/blob/develop/LICENSE)。
+
+### C3 · 接口与数据边界
+
+- 以现有 `submissions`、`items`、`item_versions` 和审批快照为准。提交事务中留存原始正文及附件引用，复用上传授权、摘要核验、来源加事件去重和后台队列。正文可用新增的可空 `submissions.original_text` 保存，现有记录为空。Grok 可在现有事件协议中提供可空的原文字段，缺字段的历史发送器保持兼容。解析出的文字和维护者编辑的内容独立保存。
+- 复用已有可空 `item_versions.local_date`。新增可空 `item_versions.tags text[]`，旧行无需回填。标题和图注用 `item_version_display`，日记用现有日记文本字段。保存待审需在事务内处理当前记录，检测并发编辑、审批及撤下，保留原件、原文和已有版本。审批快照绑定服务端复算的版本、编辑状态和权限。重试或重复批准保持幂等。
+- 人工批准与私有预览依赖维护者会话、来源范围和现有媒体与内容权限。接收时已完成的发件校验独立处理。投稿可在附件还在处理或失败时打开。每条待审记录可见「审核通过」，阻塞时就近给出原因和重试。明确禁止公开的内容可保留为私有审核结果，来源授权不明的内容继续待核对。仅允许通过现有受保护渠道访问可供维护者查看的衍生图。
+- 本轮新稿保留人工待审流程。已有自动审批设置和历史审批记录须兼容。维护页不展示自动审批开关，测试部署验证旧的开启状态不会自动批准本轮稿件。人工审批不触发归档、NFT 或导出任务。
+- 检查 `inbox-policy.ts`、`inbox-write.ts`、`review-rows.ts`、`real-preparation.ts`、公开投影 SQL、Zod 解析和 `/api/media/[itemId]`。任何日期缺省仍为 NULL，公共画册只按批准且可公开的当前版出图。保留老链接兼容、撤下及既有私有权限，收件时间仅供后台展示排序。
+- 现有 `docs/modules.json` 管路径，第二轮派发采用两张独立任务卡。共有收件、共享布局、受锁验收和类型变更走维护者审查。按现有测试迁移顺序做本地 PostgreSQL/RLS 复演、可信测试迁移、类型对账和同一 SHA 的端到端验收。
+
+## 第一轮历史计划
+
+以下记录第一轮设计、地基和已交付能力。第二轮不按旧时间线、旧维护入口、字段要求或全板块派发执行。
+
 > 执行时使用 Superpowers `executing-plans` 逐卡完成。板块和返修按手册由 Cezar 调度。每张卡先写测试或探针及预期，再实现并运行该卡的命令。本文是 C3 评审采纳稿。卡中标为【待使用者决定】的事项在 C3 收到答复后定稿，开跑前锁定计划和清单。
 
 **目标**　交付邮件投稿、单维护者审核、公开首页与时间线、最新版日记、永久归档及 NFT、唯一一份私有离线 ZIP、可配置的纪念日展示。
