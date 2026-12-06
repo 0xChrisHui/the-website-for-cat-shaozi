@@ -1,5 +1,5 @@
-import { sampleIntake } from "@/features/foundation/intake";
+import { receiveIntake } from "@/features/foundation/intake";
 
 export function POST(request: Request) {
-  return sampleIntake(request, "submit");
+  return receiveIntake(request, "submit");
 }

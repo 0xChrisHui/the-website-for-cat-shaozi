@@ -32,14 +32,13 @@ const permanent = permanentModule.handleJob;
 
 const handlers = new Map([["intake", intake], ["review", review], ["permanent", permanent], ["exports", exports]]);
 
-async function nextJob(db: PoolClient, photoEnabled: boolean, test: boolean): Promise<{ job: JobInput; claimedAt: string } | null> {
+async function nextJob(db: PoolClient, photoEnabled: boolean): Promise<{ job: JobInput; claimedAt: string } | null> {
   const [row] = await queryRows<Pick<BusinessRow<"jobs">, "id" | "kind" | "schema_version" | "payload"> & { claimed_at: string }>(db, `
     update jobs set status = 'running', updated_at = case when kind=$2 then clock_timestamp() else now() end
     where id = (select id from jobs where sample_run_id is null and status = 'queued' and kind <> $3 and ($1 or kind<>$2)
-      and ($4 or kind<>$5)
       order by created_at, id limit 1 for update skip locked)
     returning id, kind, schema_version, payload, updated_at::text as claimed_at
-  `, [photoEnabled, photoKind, privateExportKind, test, displayJobKind]);
+  `, [photoEnabled, photoKind, privateExportKind]);
   return row ? {
     job: { jobId: row.id, kind: row.kind, schemaVersion: row.schema_version, payload: row.payload },
     claimedAt: row.claimed_at,
@@ -123,11 +122,9 @@ export async function runWorker(
       env.instance === "test" ? () => hasUnsettledPhotoMint(connection) : undefined);
     await transaction(async (db) => {
       await lockExportScope(db, null);
-      if (env.instance === "test") {
-        await retryPhotoJobs(db, true);
-        await db.query(`update jobs set status='queued', reason=null, updated_at=now()
-          where kind=$1 and schema_version=1 and sample_run_id is null and status='running'`, [displayJobKind]);
-      }
+      if (env.instance === "test") await retryPhotoJobs(db, true);
+      await db.query(`update jobs set status='queued', reason=null, updated_at=now()
+        where kind=$1 and schema_version=1 and sample_run_id is null and status='running'`, [displayJobKind]);
       await recoverWorkerJobs(db, env.instance);
     });
     let nextReleaseCheck = 0;
@@ -186,7 +183,7 @@ export async function runWorker(
         await autoApprove(connection);
       }
       if (stop.signal.aborted) break;
-      const claimed = await nextJob(connection, Boolean(photo), env.instance === "test");
+      const claimed = await nextJob(connection, Boolean(photo));
       if (!claimed) {
         await delay(2000, undefined, { signal: stop.signal }).catch(() => undefined);
         continue;
@@ -198,7 +195,7 @@ export async function runWorker(
         const { BLOB_READ_WRITE_TOKEN: token, BLOB_STORE_HOST: host } = env;
         let reason: string | undefined;
         try {
-          if (env.instance !== "test" || !token || !host) throw new Error("Review Blob unavailable");
+          if (!token || !host) throw new Error("Review Blob unavailable");
           await prepareReviewDisplay(connection, job.payload, root, reviewDisplayBlob(token, host), photoSignal);
         } catch {
           reason = "展示副本准备失败，可在审核页重试";
@@ -206,8 +203,8 @@ export async function runWorker(
         if (!stop.signal.aborted) await context.jobs.finish(job.jobId, reason);
       } else if (job.kind === "foundation.intake") {
         const { BLOB_READ_WRITE_TOKEN: token, BLOB_STORE_HOST: host } = env;
-        if (env.instance !== "test" || !token || !host) {
-          await context.jobs.finish(job.jobId, "样板工作器配置缺失");
+        if (!token || !host) {
+          await context.jobs.finish(job.jobId, "收件工作器配置缺失");
           continue;
         }
         const originals = bindIntakeOriginals(connection, job.payload, root, {
@@ -217,7 +214,7 @@ export async function runWorker(
               token, abortSignal: AbortSignal.any([lostConnection.signal, AbortSignal.timeout(10_000)]),
             });
           },
-        });
+        }, env.instance);
         if (!originals) {
           await context.jobs.finish(job.jobId, "原件任务参数无效");
           continue;

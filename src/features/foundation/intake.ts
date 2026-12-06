@@ -43,13 +43,20 @@ async function boundedJson(request: Request) {
 }
 
 export async function sampleIntake(request: Request, phase: "prepare" | "submit") {
+  return receiveIntake(request, phase, true);
+}
+
+export async function receiveIntake(request: Request, phase: "prepare" | "submit", previewOnly = false) {
   const env = readSiteEnv();
-  if (env.environment !== "preview" || env.ci) return hidden();
-  if (!env.TEST_CALLBACK_ORIGIN || !env.STAGE0_INTAKE_TOKEN || !env.GROK_SENDER_SHA256 ||
+  const production = env.environment === "production";
+  if (env.ci || (env.environment !== "preview" && (!production || previewOnly))) return hidden();
+  const origin = production ? env.PROD_CALLBACK_ORIGIN : env.TEST_CALLBACK_ORIGIN;
+  const token = production ? env.GROK_INTAKE_TOKEN : env.STAGE0_INTAKE_TOKEN;
+  if (!origin || !token || !env.GROK_SENDER_SHA256 ||
       !env.BLOB_READ_WRITE_TOKEN || !env.BLOB_STORE_HOST) return hidden();
   const requestOrigin = new URL(request.url).origin;
-  if (requestOrigin !== new URL(env.TEST_CALLBACK_ORIGIN).origin) return hidden();
-  if (!secretsMatch(request.headers.get("authorization"), "Bearer " + env.STAGE0_INTAKE_TOKEN)) {
+  if (requestOrigin !== new URL(origin).origin) return hidden();
+  if (!secretsMatch(request.headers.get("authorization"), "Bearer " + token)) {
     return new Response(null, { status: 401 });
   }
   try {
@@ -60,7 +67,7 @@ export async function sampleIntake(request: Request, phase: "prepare" | "submit"
     if (phase === "prepare") {
       const input = prepareUploadSchema.parse(raw);
       if (input.position >= env.INTAKE_MAX_ITEMS || input.sizeBytes > env.INTAKE_MAX_EVENT_BYTES) throw new IntakeError(413);
-      const objectKey = "stage0/test/" + randomUUID();
+      const objectKey = (production ? "stage0/prod/" : "stage0/test/") + randomUUID();
       const expiresAt = new Date(Date.now() + env.UPLOAD_GRANT_TTL_SECONDS * 1000);
       const token = await issueSignedToken({
         token: env.BLOB_READ_WRITE_TOKEN, pathname: objectKey, operations: ["put"],

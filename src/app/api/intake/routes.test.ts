@@ -2,14 +2,16 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { senderHash } from "@/features/foundation/intake";
 import { POST as prepare } from "./prepare/route";
 import { POST as submit } from "./submit/route";
+import { POST as debugSubmit } from "../debug/intake/submit/route";
 
-const { withWebsiteDb, queryRows, issueSignedToken } = vi.hoisted(() => ({
+const { withWebsiteDb, queryRows, issueSignedToken, presignUrl } = vi.hoisted(() => ({
   withWebsiteDb: vi.fn(),
   queryRows: vi.fn(),
   issueSignedToken: vi.fn(),
+  presignUrl: vi.fn(),
 }));
 vi.mock("@/lib/supabase/database", () => ({ withWebsiteDb, queryRows }));
-vi.mock("@vercel/blob", () => ({ issueSignedToken, presignUrl: vi.fn() }));
+vi.mock("@vercel/blob", () => ({ issueSignedToken, presignUrl }));
 
 const origin = "https://intake-preview.example.invalid";
 const token = "synthetic-preview-token-for-route-test";
@@ -53,6 +55,54 @@ beforeEach(() => {
   vi.stubEnv("BLOB_STORE_HOST", "blob.example.invalid");
 });
 afterEach(() => vi.unstubAllEnvs());
+
+it("accepts a production diary only at its own origin with the production credential", async () => {
+  const productionOrigin = "https://production.example.invalid";
+  const productionToken = "synthetic-production-intake-route-token";
+  vi.stubEnv("VERCEL_ENV", "production");
+  vi.stubEnv("PROD_CALLBACK_ORIGIN", productionOrigin);
+  vi.stubEnv("GROK_INTAKE_TOKEN", productionToken);
+  const auth = { base: productionOrigin, authorization: productionToken };
+  expect((await submit(request("submit", { authorization: productionToken }))).status).toBe(404);
+  expect((await submit(request("submit", { base: productionOrigin }))).status).toBe(401);
+  expect((await submit(request("submit", { ...auth, email: "unlisted@example.invalid" }))).status).toBe(403);
+  expect((await debugSubmit(request("submit", auth))).status).toBe(404);
+  expect(withWebsiteDb).not.toHaveBeenCalled();
+  const query = vi.fn().mockResolvedValue({ rowCount: 1 });
+  withWebsiteDb.mockImplementationOnce((run) => run({ query }));
+  queryRows.mockResolvedValueOnce([]);
+  const response = await submit(request("submit", { ...auth, metadata: {
+    eventId: "synthetic-production-event", receivedAt: "2026-01-01T17:00:00Z",
+    items: [{ kind: "diary", position: 0, diaryText: "Undated diary" }],
+  } }));
+  expect(response.status).toBe(202);
+  expect(query.mock.calls.filter(([sql]) => sql.startsWith("insert into submissions"))).toHaveLength(1);
+  vi.stubEnv("VERCEL_ENV", "preview");
+  expect((await submit(request("submit", { authorization: productionToken }))).status).toBe(401);
+});
+
+it("issues one private production photo grant in the production worker namespace", async () => {
+  const productionOrigin = "https://production.example.invalid";
+  const productionToken = "synthetic-production-intake-route-token";
+  vi.stubEnv("VERCEL_ENV", "production");
+  vi.stubEnv("PROD_CALLBACK_ORIGIN", productionOrigin);
+  vi.stubEnv("GROK_INTAKE_TOKEN", productionToken);
+  issueSignedToken.mockResolvedValueOnce("signed-test-grant");
+  presignUrl.mockResolvedValueOnce({ presignedUrl: productionOrigin + "/signed-upload" });
+  const query = vi.fn().mockResolvedValue({ rows: [{ count: 0, bytes: "0" }] });
+  queryRows.mockResolvedValueOnce([{ requests: 0, bytes: "0" }]);
+  withWebsiteDb.mockImplementationOnce((run) => run({ query }));
+  const { sizeBytes, mediaType, sha256 } = photo.attachmentRef;
+  const response = await prepare(request("prepare", { base: productionOrigin, authorization: productionToken,
+    metadata: { eventId: "prod-photo", position: 0, sizeBytes, mediaType, sha256 },
+  }));
+  expect(response.status).toBe(200);
+  const { objectKey } = await response.json();
+  expect(objectKey).toMatch(/^stage0\/prod\/[a-f0-9-]{36}$/);
+  expect(presignUrl).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+    access: "private", pathname: objectKey, allowOverwrite: false,
+  }));
+});
 
 it.each([["prepare", prepare], ["submit", submit]] as const)("%s is restricted to the approved preview origin", async (path, post) => {
   expect((await post(request(path, { base: "https://other.example.invalid" }))).status).toBe(404);
