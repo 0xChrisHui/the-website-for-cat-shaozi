@@ -30,6 +30,23 @@ function isMaintainer(login) {
 }
 
 const approvedFoundationRepairs = new Map([
+  [68, {
+    branch: "ops/production-content-intake",
+    reviewedBase: "a7707952f6034984a6907fc1f1346759014f7629",
+    reviewedHead: "f0b8ba4689a31daeb7b61305ad6d490fd3f54eb5",
+    paths: [
+      "src/app/api/intake/prepare/route.ts",
+      "src/app/api/intake/routes.test.ts",
+      "src/app/api/intake/submit/route.ts",
+      "src/features/foundation/intake-originals.test.ts",
+      "src/features/foundation/intake-originals.ts",
+      "src/features/foundation/intake.ts",
+      "src/features/foundation/worker.ts",
+      "src/features/intake/review-display.ts",
+      "src/lib/adapters/blob.ts",
+      "src/lib/env.ts",
+    ],
+  }],
   [63, {
     branch: "fix/foundation-2604",
     reviewedBase: "3e84b2fa02f9d95db8865ac851f03f7c5f9094aa",
