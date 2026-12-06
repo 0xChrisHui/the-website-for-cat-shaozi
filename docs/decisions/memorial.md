@@ -36,3 +36,11 @@ PR #32，审查版本 `9f665933a2833a7407020825f1d530ffd5460bf3`，派发基线 
 - 保存事务锁定投稿及当前条目，核对版本、编辑修订号和内容摘要，然后更新日期、标题、图注和日记。留存原件引用、原文及已有版本。日期可清空。审批重新核对绑定、来源范围及衍生图，留存现有权利限制及审批记录。权限不明的条目继续待审核，明确私有的条目可获私有审核结果。
 - 工作器保留自动审批设置和历史，第二轮新稿由维护者手工批准。测试迁移及工作器版本对齐后，再开展真实测试收件验收。
 - 照片页按审批时间、ID 排序。公开投影在 memorial 内由既有 schema 派生可空日期，照片、时间线和媒体沿用同一公开校验。受保护的根布局和首页锁定验收另有维护者补丁。新增 `review_revision` 以可信迁移的生成类型工件核对 `src/lib/database.types.ts`。
+
+### 第二轮工作台交付阻塞 · 2026-12-06
+
+- **保留现场。** `fix/memorial-2601` 的 Cezar 自动保存提交为 `d1adcb3daab04f1ae8e7619af8f23cc5279599b4`，父提交为 `integration` 开工基线 `fe0190bb7d36a0902f8712854750df16d917c5a7`。任务范围按 PR #55 的已批准计划 `dc57a667945609493ea3574580e8b3ffed3fa231`。本轮保留已有 `memorial` 交付标志 `true`。
+- **阻塞。** Cezar 运行 `5d723b8b-1e41-4c14-b60c-89aa9e3d5380` 的事件 904–918 记录，重建隔离 PostgreSQL 沙箱的命令尚无完成结果，`implement` 于 10:37:14 UTC 因 Codex app-server 退出码 124 中止，并报 `failed to record rollout items: thread … not found`。随后 `prepare_blocked` 将交付模式设为 `blocked`。浏览器测试此前已出现断言失败，完整浏览器验收和可信迁移证据仍缺失。
+- **已尝试的恢复。** 冻结安装成功（事件 54）。实现阶段修复了类型与测试夹具问题，最后一次 `corepack pnpm verify` 在自动保存前退出 0，30 个测试文件共 195 项通过（878）。使用本地测试库和 `BASE_URL` 运行 `corepack pnpm e2e e2e/features/memorial`，桌面和移动端的样本发布撤下、直接批准，以及桌面保存后批准用例出现失败，该次运行因超时退出 124（671）。后续通过单独 Next 服务重跑也以 124 退出（865），桌面的样本登录用例另留有找不到「维护后台」标题的断言结果（893）。随后开始重建测试库，验收未返回最终结果。交接命令尝试写入 Cezar handoff 文件时返回 `EROFS`（650、726）。
+- **路径核对。** 本次记录前以开工基线和自动保存 SHA 运行本地 `guard.mjs` 文件集检查，退出 0。守卫将 `src/app/page.tsx` 与 `src/app/maintain/page.tsx` 的入口归给 memorial，也允许追加唯一时间戳的板块迁移 `20261206110000_memorial_review_revision.sql`。Cezar Assets 的 `protected-public-navigation.patch` 对自动保存工作树通过 `git apply --check`，包含 `src/app/layout.tsx` 的公开维护链接与 `e2e/acceptance/home.spec.ts` 的联动锁定断言，留维护者审查。生成类型 `src/lib/database.types.ts` 由可信迁移工件核对后交维护者处理。
+- **下一步。** 从自动保存 SHA 开启新会话，使用独占端口、现有测试角色及合成夹具重建数据库沙箱并应用迁移，串行运行浏览器用例，保留首个失败的断言与最终摘要。优先复现样本登录、旧稿直接批准、保存后刷新批准与撤下，补齐坏件与重试、已有自动审批开启值、越权媒体和无日期图片实际加载的验收证据。复跑冻结安装、`corepack pnpm verify`、`corepack pnpm e2e e2e/features/memorial` 和既有锁定验收。在最终提交上重新对齐独立审查、预览与检查，可信测试迁移完成后以同一集成 SHA 复核全量验收。验收完成前保留草稿，生产闸保持关闭。
