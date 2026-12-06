@@ -85,7 +85,7 @@ export async function approveSubmission(input: ReviewDecision, bindings?: unknow
   }));
 }
 
-const inboxBinding = z.array(z.tuple([...draftFields, z.string().regex(/^(?:\d{4}-\d{2}-\d{2})?\/[01]{4}$/).nullable()])).min(1).max(100);
+const inboxBinding = z.array(z.tuple([...draftFields, z.string().regex(/^(?:\d{4}-\d{2}-\d{2})?\/[01]{4}$/).nullable()])).min(1).max(101);
 
 export async function approveInbox(submissionId: string, binding: unknown) {
   const scope = await reviewScope();

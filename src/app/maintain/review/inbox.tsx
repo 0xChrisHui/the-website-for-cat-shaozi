@@ -49,6 +49,8 @@ export async function ReviewInbox({ scope, status, query }: { scope: ReviewScope
     const live = items.filter((item) => !item.withdrawn_at);
     const metadata = (item: (typeof items)[number]) => inboxMetadata(item, setup.metadata(item.position), setup.found);
     const bindings = live.map((item) => bindInboxItem(item, metadata(item)));
+    const diaryTarget = live.some((item) => item.kind === "diary") ? undefined :
+      live.find((item) => item.kind === "photo" && !item.approval && !item.historical_approval)?.id;
     const photoCount = Math.max(setup.photoCount, items.filter(({ kind }) => kind === "photo").length);
     const blocked = setup.active || setup.status === "needs_attention" || setup.missingPhotos(items);
     const canPreview = (item: (typeof items)[number]) =>
@@ -109,7 +111,7 @@ export async function ReviewInbox({ scope, status, query }: { scope: ReviewScope
           <label className="grid gap-1">{label + " 标题"} <Input name="title" defaultValue={item.title ?? ""} maxLength={200} /></label>
           <label className="grid gap-1">{label + " 图注"} <textarea name="caption" rows={2} defaultValue={item.caption ?? ""}
             className="w-full rounded-md border bg-background p-2" maxLength={4000} /></label>
-          {!photo && <label className="grid gap-1">日记正文 <textarea name="diary" rows={5} defaultValue={item.diary_text ?? ""}
+          {(!photo || item.id === diaryTarget) && <label className="grid gap-1">日记正文 <textarea name="diary" rows={5} defaultValue={item.diary_text ?? ""}
             className="w-full rounded-md border bg-background p-2" maxLength={64000} /></label>}
           <InboxButton label="保存待审" pendingLabel="正在保存…" />
         </form>}

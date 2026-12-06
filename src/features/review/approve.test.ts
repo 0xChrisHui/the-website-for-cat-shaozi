@@ -388,3 +388,46 @@ it("keeps manual intake even when a legacy automatic setting is enabled", async 
   expect(query).not.toHaveBeenCalled();
   expect(transaction).not.toHaveBeenCalled();
 });
+
+it.each([false, true])("resolves a cleared diary without publishing it (with photo: %s)", async (withPhoto) => {
+  const diary = { ...secondPhoto, kind: "diary", diary_text: null };
+  const rows = withPhoto ? [firstPhoto, diary] : [diary];
+  inbox(rows);
+  await approveInbox(submissionId, inboxBinding(withPhoto ? "/1111" : "/0000", "/0000", rows));
+  const approvals = mocks.query.mock.calls.filter(([sql]) => sql.includes("insert into approvals"));
+  expect(approvals.map(([, params]) => params)).toEqual([
+    ...(withPhoto ? [[itemId, versionId, true, true, "manual"]] : []),
+    [secondId, secondVersion, false, false, "manual"],
+  ]);
+});
+
+it.each([false, true])("saves a new diary as its own pending item (private photo: %s)", async (privatePhoto) => {
+  const photo: ReviewItem = { ...firstPhoto, exclusion: privatePhoto ? "explicit" : "none" };
+  const form = new FormData();
+  form.set("date", "");
+  form.set("title", "");
+  form.set("caption", "");
+  form.set("diary", "合成补写日记");
+  inbox([photo]);
+  const query = mocks.query.getMockImplementation()!;
+  mocks.query.mockImplementation((sql: string, parameters?: unknown[]) =>
+    sql.includes("insert into items") ? Promise.resolve({ rows: [{ item_id: secondId }] }) : query(sql, parameters));
+  await saveReviewDraft(submissionId, [itemId, versionId, photo.draft_version, draftToken(photo)], form);
+  expect(mocks.query).toHaveBeenCalledWith(expect.stringContaining("insert into item_versions"),
+    [submissionId, null, "合成补写日记"]);
+  expect(mocks.query).toHaveBeenCalledWith(expect.stringContaining("insert into item_usage_rights"),
+    [secondId, !privatePhoto]);
+  expect(mocks.query.mock.calls.some(([sql]) => sql.includes("insert into approvals"))).toBe(false);
+});
+
+it("does not create a duplicate diary when a photo editor was opened before a diary existed", async () => {
+  const form = new FormData();
+  form.set("date", "");
+  form.set("title", "");
+  form.set("caption", "");
+  form.set("diary", "合成过期编辑");
+  inbox([firstPhoto, { ...secondPhoto, kind: "diary", diary_text: "既有合成日记" }]);
+  await expect(saveReviewDraft(submissionId, [itemId, versionId, firstPhoto.draft_version, draftToken(firstPhoto)], form))
+    .rejects.toBeInstanceOf(ReviewConflict);
+  expect(mocks.query.mock.calls.some(([sql]) => /insert into items|update item_versions/.test(sql))).toBe(false);
+});

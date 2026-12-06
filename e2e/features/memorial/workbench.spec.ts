@@ -119,11 +119,24 @@ if (process.env.BASE_URL) {
     await expect(panel.getByLabel("照片 1 日期")).toHaveValue("");
     await expect(panel.getByLabel("照片 1 标题")).toHaveValue("无日期的合成照片");
     await expect(panel.getByLabel("照片 1 图注")).toHaveValue("保存后重新打开的图注");
+    const diaryEditor = panel.getByLabel("日记正文");
+    await expect(diaryEditor).toHaveValue("合成日记的当前修订。");
+    await diaryEditor.fill("");
+    await panel.locator("form").filter({ has: diaryEditor }).getByRole("button", { name: "保存待审" }).click();
+    await expect(page.getByRole("status")).toContainText("已保存待审");
+    await page.getByRole("button", { name: "打开记录" }).click();
+    await expect(diaryEditor).toHaveValue("");
+
     await panel.getByRole("button", { name: "审核通过" }).click();
     await expect(page).toHaveURL((url) => url.searchParams.get("status") === "confirmed", { timeout: 20_000 });
     await expect(panel).not.toBeVisible();
     await expect(page.getByRole("status")).toContainText("已确认审核");
     await page.getByRole("button", { name: "已通过" }).click();
+    await expect(page.getByRole("row", { name: /无日期的合成照片.*已通过/ })).toBeVisible();
+    await page.getByRole("button", { name: "打开记录" }).click();
+    await expect(panel.getByRole("heading", { name: /合成日记/ })).toBeVisible();
+    await expect(panel.getByLabel("日记正文")).toHaveCount(0);
+    await page.keyboard.press("Escape");
     const publicSample = (await page.getByRole("link", { name: "打开公开样本" }).getAttribute("href"))!;
     await context.clearCookies({ name: "memorial_sample" });
     await page.goto(publicSample);
