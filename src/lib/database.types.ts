@@ -63,6 +63,49 @@ export type Database = {
           "singleton"?: boolean;
         };
       };
+      "item_usage_rights": {
+        Row: {
+          "arweave": boolean;
+          "item_id": string;
+          "nft": boolean;
+          "private_export": boolean;
+          "public_view": boolean;
+        };
+        Insert: {
+          "arweave"?: boolean;
+          "item_id": string;
+          "nft"?: boolean;
+          "private_export"?: boolean;
+          "public_view"?: boolean;
+        };
+        Update: {
+          "arweave"?: boolean;
+          "item_id"?: string;
+          "nft"?: boolean;
+          "private_export"?: boolean;
+          "public_view"?: boolean;
+        };
+      };
+      "item_version_display": {
+        Row: {
+          "caption": string | null;
+          "processed_media_ref": string | null;
+          "title": string | null;
+          "version_id": string;
+        };
+        Insert: {
+          "caption"?: string | null;
+          "processed_media_ref"?: string | null;
+          "title"?: string | null;
+          "version_id": string;
+        };
+        Update: {
+          "caption"?: string | null;
+          "processed_media_ref"?: string | null;
+          "title"?: string | null;
+          "version_id"?: string;
+        };
+      };
       "item_versions": {
         Row: {
           "diary_text": string | null;
@@ -70,6 +113,7 @@ export type Database = {
           "id": string;
           "item_id": string;
           "local_date": string | null;
+          "tags": Json | null;
           "version": number;
         };
         Insert: {
@@ -78,6 +122,7 @@ export type Database = {
           "id"?: string;
           "item_id": string;
           "local_date"?: string | null;
+          "tags"?: Json | null;
           "version": number;
         };
         Update: {
@@ -86,6 +131,7 @@ export type Database = {
           "id"?: string;
           "item_id"?: string;
           "local_date"?: string | null;
+          "tags"?: Json | null;
           "version"?: number;
         };
       };
@@ -173,6 +219,87 @@ export type Database = {
           "receipt"?: Json;
         };
       };
+      "private_export_objects": {
+        Row: {
+          "cleanup_after": string;
+          "job_id": string;
+          "mock_bytes": string | null;
+          "object_key": string;
+          "sample_run_id": string | null;
+          "state": string;
+          "upload_settled": boolean;
+          "versions": Json;
+        };
+        Insert: {
+          "cleanup_after"?: string;
+          "job_id": string;
+          "mock_bytes"?: string | null;
+          "object_key": string;
+          "sample_run_id"?: string | null;
+          "state": string;
+          "upload_settled"?: boolean;
+          "versions"?: Json;
+        };
+        Update: {
+          "cleanup_after"?: string;
+          "job_id"?: string;
+          "mock_bytes"?: string | null;
+          "object_key"?: string;
+          "sample_run_id"?: string | null;
+          "state"?: string;
+          "upload_settled"?: boolean;
+          "versions"?: Json;
+        };
+      };
+      "review_metadata_revisions": {
+        Row: {
+          "approved_at": string | null;
+          "id": string;
+          "item_id": string;
+          "metadata": Json;
+          "previous_metadata": Json;
+          "version_id": string;
+        };
+        Insert: {
+          "approved_at"?: string | null;
+          "id"?: string;
+          "item_id": string;
+          "metadata": Json;
+          "previous_metadata": Json;
+          "version_id": string;
+        };
+        Update: {
+          "approved_at"?: string | null;
+          "id"?: string;
+          "item_id"?: string;
+          "metadata"?: Json;
+          "previous_metadata"?: Json;
+          "version_id"?: string;
+        };
+      };
+      "review_photo_replacements": {
+        Row: {
+          "approved_at": string | null;
+          "id": string;
+          "item_id": string;
+          "state": string;
+          "version_id": string;
+        };
+        Insert: {
+          "approved_at"?: string | null;
+          "id"?: string;
+          "item_id": string;
+          "state"?: string;
+          "version_id": string;
+        };
+        Update: {
+          "approved_at"?: string | null;
+          "id"?: string;
+          "item_id"?: string;
+          "state"?: string;
+          "version_id"?: string;
+        };
+      };
       "site_settings": {
         Row: {
           "key": string;
@@ -243,6 +370,7 @@ export type Database = {
         Row: {
           "event_id": string;
           "id": string;
+          "original_text": string | null;
           "received_at": string;
           "sender_hash": string;
           "source": string;
@@ -250,6 +378,7 @@ export type Database = {
         Insert: {
           "event_id": string;
           "id"?: string;
+          "original_text"?: string | null;
           "received_at": string;
           "sender_hash": string;
           "source": string;
@@ -257,9 +386,62 @@ export type Database = {
         Update: {
           "event_id"?: string;
           "id"?: string;
+          "original_text"?: string | null;
           "received_at"?: string;
           "sender_hash"?: string;
           "source"?: string;
+        };
+      };
+      "test_photo_jobs": {
+        Row: {
+          "approved_version_id": string;
+          "archive_job_id": string;
+          "bound_item_id": string;
+          "original_ref": Json;
+        };
+        Insert: {
+          "approved_version_id": string;
+          "archive_job_id": string;
+          "bound_item_id": string;
+          "original_ref": Json;
+        };
+        Update: {
+          "approved_version_id"?: string;
+          "archive_job_id"?: string;
+          "bound_item_id"?: string;
+          "original_ref"?: Json;
+        };
+      };
+      "test_photo_receipts": {
+        Row: {
+          "action": string;
+          "artifact": Json;
+          "confirmed_at": string | null;
+          "item_id": string;
+          "reserved_fee": number | null;
+          "sender": string | null;
+          "state": string;
+          "version_id": string;
+        };
+        Insert: {
+          "action": string;
+          "artifact": Json;
+          "confirmed_at"?: string | null;
+          "item_id": string;
+          "reserved_fee"?: number | null;
+          "sender"?: string | null;
+          "state"?: string;
+          "version_id": string;
+        };
+        Update: {
+          "action"?: string;
+          "artifact"?: Json;
+          "confirmed_at"?: string | null;
+          "item_id"?: string;
+          "reserved_fee"?: number | null;
+          "sender"?: string | null;
+          "state"?: string;
+          "version_id"?: string;
         };
       };
     };

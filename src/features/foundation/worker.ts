@@ -1,77 +1,54 @@
 import { setTimeout as delay } from "node:timers/promises";
-import { join } from "node:path";
 import { del } from "@vercel/blob";
 import type { PoolClient } from "pg";
-import { z } from "zod";
 import { createBlobReader } from "@/lib/adapters/blob";
-import { fileRefSchema } from "@/lib/contracts/intake";
 import type { JobInput, WorkerContext } from "@/lib/contracts/jobs";
+import { permanentDeploymentKind, type TestDeploymentReleaseSource } from "@/lib/contracts/permanent";
 import { readWorkerEnv } from "@/lib/env";
 import { assertDatabaseIdentity, queryRows, workerDatabase, type BusinessRow } from "@/lib/supabase/database";
+import { displayJobKind, prepareIntakeDisplays, prepareReviewDisplay, reviewDisplayBlob } from "@/features/intake/review-display";
 import { handleJob as intake } from "@/features/intake/jobs";
+import { createAutoApprover } from "@/features/review/auto-approve";
 import { handleJob as review } from "@/features/review/jobs";
-import { handleJob as permanent } from "@/features/permanent/jobs";
+import * as permanentJobs from "@/features/permanent/jobs";
+import { privateExportBlob } from "@/features/exports/blob";
 import { handleJob as exports } from "@/features/exports/jobs";
 import { checkThresholds, createNotifier } from "./alerts";
-import { saveOriginal } from "./originals";
+import { bindIntakeOriginals } from "./intake-originals";
+import { enqueueTestDeployment, readTestDeploymentRelease } from "./permanent-release";
+import {
+  claimExport, cleanupExport, failExport, lockExportScope, privateExportKind, publishExport, recheckExport,
+} from "./private-export";
+import { createPermanentStore, DeploymentUnavailable, recoverWorkerJobs } from "./permanent-store";
+
+import { photoKind } from "./photo-approval";
+import { bindTestPhotoWorker, hasUnsettledPhotoMint, retryPhotoJobs, type TestPhotoAdapters } from "./photo-store";
+
+const permanentModule: {
+  handleJob: typeof permanentJobs.handleJob;
+  createDeploymentReleaseSource?: () => TestDeploymentReleaseSource;
+} = permanentJobs;
+const permanent = permanentModule.handleJob;
 
 const handlers = new Map([["intake", intake], ["review", review], ["permanent", permanent], ["exports", exports]]);
-const payloadSchema = z.object({
-  submissionId: z.uuid(),
-  items: z.array(z.object({ position: z.number().int().nonnegative(), attachmentRef: fileRefSchema })),
-});
 
-async function nextJob(db: PoolClient): Promise<JobInput | null> {
-  const [row] = await queryRows<Pick<BusinessRow<"jobs">, "id" | "kind" | "schema_version" | "payload">>(db, `
-    update jobs set status = 'running', updated_at = now()
-    where id = (select id from jobs where sample_run_id is null and status = 'queued'
+async function nextJob(db: PoolClient, photoEnabled: boolean): Promise<{ job: JobInput; claimedAt: string } | null> {
+  const [row] = await queryRows<Pick<BusinessRow<"jobs">, "id" | "kind" | "schema_version" | "payload"> & { claimed_at: string }>(db, `
+    update jobs set status = 'running', updated_at = case when kind=$2 then clock_timestamp() else now() end
+    where id = (select id from jobs where sample_run_id is null and status = 'queued' and kind <> $3 and ($1 or kind<>$2)
       order by created_at, id limit 1 for update skip locked)
-    returning id, kind, schema_version, payload
-  `);
-  return row ? { jobId: row.id, kind: row.kind, schemaVersion: row.schema_version, payload: row.payload } : null;
+    returning id, kind, schema_version, payload, updated_at::text as claimed_at
+  `, [photoEnabled, photoKind, privateExportKind]);
+  return row ? {
+    job: { jobId: row.id, kind: row.kind, schemaVersion: row.schema_version, payload: row.payload },
+    claimedAt: row.claimed_at,
+  } : null;
 }
 
-async function processIntake(
-  db: PoolClient, job: JobInput, context: WorkerContext, root: string,
-  blob: { token: string; host: string; signal: AbortSignal },
+export async function runWorker(
+  injectedReleaseSource?: TestDeploymentReleaseSource,
+  photoAdapters?: (outboundSignal: AbortSignal) => TestPhotoAdapters,
 ) {
-  const payload = payloadSchema.parse(job.payload);
-  let failed = false;
-  for (const { position, attachmentRef: file } of payload.items) {
-    const name = String(position);
-    const [stored] = await queryRows<{ sha: string }>(db, `
-      select v.file_ref->>'sha256' as sha from items i join item_versions v on v.item_id=i.id
-      where i.submission_id=$1 and i.position=$2 and v.version=1
-    `, [payload.submissionId, position]);
-    if (stored?.sha !== file.sha256) {
-      try {
-        await saveOriginal(join(root, payload.submissionId), name, await context.files.read(file.objectKey), file);
-      } catch {
-        failed = true;
-        continue;
-      }
-      await db.query("begin");
-      try {
-        const row = await db.query<Pick<BusinessRow<"items">, "id">>(
-          "insert into items(submission_id,position,kind) values($1,$2,'photo') returning id", [payload.submissionId, position],
-        );
-        await db.query("insert into item_versions(item_id,version,file_ref) values($1,1,$2)",
-          [row.rows[0]?.id, { ...file, objectKey: payload.submissionId + "/" + name }]);
-        await db.query("commit");
-      } catch (error) {
-        await db.query("rollback").catch(() => undefined);
-        throw error;
-      }
-    }
-    await db.query("select 1");
-    await del("https://" + blob.host + "/" + file.objectKey, { token: blob.token, abortSignal: AbortSignal.any([blob.signal, AbortSignal.timeout(10_000)]) }).catch(() => {
-      console.warn("暂存清理失败，等待对象到期");
-    });
-  }
-  await context.jobs.finish(job.jobId, failed ? "一项或多项原件校验失败" : undefined);
-}
-
-async function worker() {
   const env = readWorkerEnv();
   if (!env.WORKER_FILE_ROOT || !env.WORKER_FILE_ROOT.startsWith("/")) throw new Error("WORKER_FILE_ROOT");
   const root = env.WORKER_FILE_ROOT;
@@ -80,9 +57,16 @@ async function worker() {
   let healthy = true;
   const stop = new AbortController();
   const lostConnection = new AbortController();
+  const photoSignal = AbortSignal.any([lostConnection.signal, stop.signal]);
   process.once("SIGTERM", () => stop.abort());
   process.once("SIGINT", () => stop.abort());
-  connection.on("error", () => { healthy = false; lostConnection.abort(); stop.abort(); });
+  function abortConnection() {
+    healthy = false;
+    lostConnection.abort();
+    stop.abort();
+  }
+  connection.on("error", abortConnection);
+  connection.on("end", abortConnection);
   const notify = createNotifier(env);
   const blob = createBlobReader({ token: env.BLOB_READ_WRITE_TOKEN, storeHost: env.BLOB_STORE_HOST, mock: false, signal: lostConnection.signal });
   const context: WorkerContext = {
@@ -98,42 +82,193 @@ async function worker() {
     } },
     clock: () => new Date(),
   };
+  async function transaction<T>(run: (db: PoolClient) => Promise<T>) {
+    if (!healthy) throw new Error("Worker connection lost");
+    await connection.query("begin");
+    try {
+      const result = await run(connection);
+      await connection.query("commit");
+      return result;
+    } catch (error) {
+      await connection.query("rollback").catch(() => undefined);
+      throw error;
+    }
+  }
+
+  const { BLOB_READ_WRITE_TOKEN: exportToken, BLOB_STORE_HOST: exportHost } = env;
+  async function removeExport(key: string) {
+    if (!exportToken || !exportHost) throw new Error("Export cleanup configuration");
+    const signal = AbortSignal.any([lostConnection.signal, AbortSignal.timeout(10_000)]);
+    await privateExportBlob(exportToken, exportHost).removeAndConfirm(key, signal);
+  }
+
   try {
     await assertDatabaseIdentity(connection, role, schema);
+    const workerKey = "memorial-worker:" + schema;
     const lock = await connection.query<{ locked: boolean }>(
-      "select pg_try_advisory_lock(hashtextextended($1,0)) as locked", ["memorial-worker:" + schema],
+      "select pg_try_advisory_lock(hashtextextended($1,0)) as locked", [workerKey],
     );
     if (!lock.rows[0]?.locked) throw new Error("Worker already running");
-    await connection.query(`
-      update jobs set status='queued',updated_at=now() where status='running'
-        and sample_run_id is null and kind='foundation.intake'
-    `);
-    await connection.query(`
-      update jobs set status='needs_attention',reason='重启后须人工核对',updated_at=now()
-        where status='running' and sample_run_id is null
-    `);
+    const releaseSource = env.instance === "test"
+      ? injectedReleaseSource ?? permanentModule.createDeploymentReleaseSource?.()
+      : undefined;
+    const adapters = env.instance === "test"
+      ? await (photoAdapters ?? (await import("@/features/permanent/photo-bootstrap")).createTestPhotoAdapters)(photoSignal)
+      : undefined;
+    const photo = adapters && bindTestPhotoWorker(connection, root, adapters, lostConnection.signal,
+      { workerKey, abort: abortConnection }, stop.signal);
+    const deployment = createPermanentStore(connection, env.instance,
+      releaseSource && (() => readTestDeploymentRelease(releaseSource)),
+      env.instance === "test" ? () => hasUnsettledPhotoMint(connection) : undefined);
+    await transaction(async (db) => {
+      await lockExportScope(db, null);
+      if (env.instance === "test") await retryPhotoJobs(db, true);
+      await db.query(`update jobs set status='queued', reason=null, updated_at=now()
+        where kind=$1 and schema_version=1 and sample_run_id is null and status='running'`, [displayJobKind]);
+      await recoverWorkerJobs(db, env.instance);
+    });
+    let nextReleaseCheck = 0;
     let nextHealthCheck = 0;
+    let nextExportCleanup = 0;
+    let nextAutoReview = 0;
+    const autoApprove = exportToken && exportHost ? createAutoApprover(transaction, {
+      root, blob: reviewDisplayBlob(exportToken, exportHost), signal: photoSignal,
+    }) : undefined;
     while (!stop.signal.aborted) {
       if (Date.now() >= nextHealthCheck) {
         nextHealthCheck = Date.now() + 15 * 60 * 1000;
         await checkThresholds(env, notify).catch(() => console.warn("工作器巡检失败"));
       }
-      const job = await nextJob(connection);
-      if (!job) {
+      if (deployment && releaseSource && Date.now() >= nextReleaseCheck) {
+        nextReleaseCheck = Date.now() + 60_000;
+        await enqueueTestDeployment(env.instance, releaseSource, deployment.enqueue)
+          .catch(() => console.warn("测试部署发布核对失败"));
+      }
+      if (stop.signal.aborted) break;
+      if (Date.now() >= nextExportCleanup) {
+        try {
+          const removed = await cleanupExport(transaction, removeExport);
+          nextExportCleanup = Date.now() + (removed ? 0 : 2000);
+        } catch {
+          if (!healthy) throw new Error("Worker connection lost");
+          nextExportCleanup = Date.now() + 2000;
+          console.warn("导出对象清理待重试");
+        }
+      }
+      const claim = await transaction((db) => claimExport(db, null));
+      if (claim) {
+        let uploadSettled = false;
+        try {
+          await exports({ jobId: claim.jobId, kind: privateExportKind, schemaVersion: 1, payload: {} }, {
+            ...context,
+            jobs: { finish: async () => transaction((db) => failExport(db, null, claim)) },
+            privateExport: {
+              claim,
+              signal: lostConnection.signal,
+              recheck: () => transaction((db) => recheckExport(db, null, claim)),
+              publish: () => transaction((db) => publishExport(db, null, claim)),
+            },
+          });
+          uploadSettled = true;
+        } catch {
+          console.warn("导出生成待核对");
+        }
+        // A committed publish survives even when the handler did not receive its response.
+        await transaction((db) => failExport(db, null, claim, uploadSettled));
+      }
+      if (photo) await retryPhotoJobs(connection);
+      if (stop.signal.aborted) break;
+      if (autoApprove && Date.now() >= nextAutoReview) {
+        nextAutoReview = Date.now() + 5000;
+        await autoApprove(connection);
+      }
+      if (stop.signal.aborted) break;
+      const claimed = await nextJob(connection, Boolean(photo));
+      if (!claimed) {
         await delay(2000, undefined, { signal: stop.signal }).catch(() => undefined);
         continue;
       }
+      const { job, claimedAt } = claimed;
       if (job.schemaVersion !== 1) {
         await context.jobs.finish(job.jobId, "不支持的任务版本");
-      } else if (job.kind === "foundation.intake") {
-        if (env.instance !== "test" || !env.BLOB_READ_WRITE_TOKEN || !env.BLOB_STORE_HOST) {
-          await context.jobs.finish(job.jobId, "样板工作器配置缺失");
-        } else {
-          await processIntake(connection, job, context, root, { token: env.BLOB_READ_WRITE_TOKEN, host: env.BLOB_STORE_HOST, signal: lostConnection.signal });
+      } else if (job.kind === displayJobKind) {
+        const { BLOB_READ_WRITE_TOKEN: token, BLOB_STORE_HOST: host } = env;
+        let reason: string | undefined;
+        try {
+          if (!token || !host) throw new Error("Review Blob unavailable");
+          await prepareReviewDisplay(connection, job.payload, root, reviewDisplayBlob(token, host), photoSignal);
+        } catch {
+          reason = "展示副本准备失败，可在审核页重试";
         }
+        if (!stop.signal.aborted) await context.jobs.finish(job.jobId, reason);
+      } else if (job.kind === "foundation.intake") {
+        const { BLOB_READ_WRITE_TOKEN: token, BLOB_STORE_HOST: host } = env;
+        if (!token || !host) {
+          await context.jobs.finish(job.jobId, "收件工作器配置缺失");
+          continue;
+        }
+        const originals = bindIntakeOriginals(connection, job.payload, root, {
+          read: (key) => context.files.read(key),
+          async remove(key) {
+            await del("https://" + host + "/" + key, {
+              token, abortSignal: AbortSignal.any([lostConnection.signal, AbortSignal.timeout(10_000)]),
+            });
+          },
+        }, env.instance);
+        if (!originals) {
+          await context.jobs.finish(job.jobId, "原件任务参数无效");
+          continue;
+        }
+        const results = await originals.persistPhotos();
+        const failed = results.some(({ status }) => status === "source_failed" || status === "conflict");
+        const payload = job.payload as { submissionId: string; prepareDisplay?: unknown };
+        const positions = results.filter(({ status }) => status === "persisted" || status === "replayed")
+          .map(({ position }) => position);
+        let displayFailed = false;
+        if (payload.prepareDisplay === true && positions.length > 0) {
+          try {
+            displayFailed = await prepareIntakeDisplays(connection, payload.submissionId, positions, root,
+              reviewDisplayBlob(token, host), photoSignal);
+          } catch {
+            displayFailed = true;
+          }
+        }
+        if (!stop.signal.aborted) await context.jobs.finish(job.jobId, failed ? "一项或多项原件校验失败" :
+          displayFailed ? "一项或多项预览准备失败" : undefined);
       } else {
         const handler = handlers.get(job.kind.split(".")[0] ?? "");
-        if (handler) await handler(job, context);
+        if (job.kind === photoKind && photo) {
+          try {
+            await permanent(job, {
+              ...context,
+              permanentPhoto: {
+                ...photo.worker,
+                withPhoto: (id, item, run) => photo.worker.withPhoto(id, item, run, claimedAt),
+              },
+              files: { read: photo.read },
+              jobs: { async finish(id, reason) {
+                if (!healthy) throw new Error("Worker connection lost");
+                await connection.query(`
+                  update jobs set status=$2, reason=$3, updated_at=now()
+                  where id=$1 and status='running' and updated_at=$4::timestamptz and sample_run_id is null
+                `, [id, reason ? "needs_attention" : "done", reason ?? null, claimedAt]);
+              } },
+            });
+          } catch (error) {
+            if (!healthy || !stop.signal.aborted) throw error;
+          }
+        } else if (job.kind === permanentDeploymentKind) {
+          if (deployment) {
+            try {
+              await permanent(job, { ...context, permanent: { withDeployment: deployment.withDeployment } });
+            } catch (error) {
+              if (!(error instanceof DeploymentUnavailable)) throw error;
+              await context.jobs.finish(job.jobId, "部署发布证据或持久凭证不可用");
+            }
+          } else {
+            await context.jobs.finish(job.jobId, "测试部署任务仅支持测试环境");
+          }
+        } else if (handler) await handler(job, context);
         else await context.jobs.finish(job.jobId, "不支持的任务类型");
       }
     }
@@ -144,7 +279,7 @@ async function worker() {
   }
 }
 
-worker().catch(() => {
+if (import.meta.main) runWorker().catch(() => {
   console.error("工作器已停止，请检查连接、配置和在途任务");
   process.exitCode = 1;
 });

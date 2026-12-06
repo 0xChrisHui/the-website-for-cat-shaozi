@@ -17,6 +17,8 @@ const siteSchema = z.object({
   DATABASE_URL: optional,
   APP_ORIGIN: z.url().optional(),
   TEST_CALLBACK_ORIGIN: https,
+  PROD_CALLBACK_ORIGIN: https,
+  GROK_INTAKE_TOKEN: z.string().min(32).optional(),
   SAMPLE_SESSION_SECRET: z.string().min(32).optional(),
   STAGE0_INTAKE_TOKEN: z.string().min(32).optional(),
   GROK_SENDER_SHA256: z.string().regex(/^[a-f0-9]{64}$/).optional(),

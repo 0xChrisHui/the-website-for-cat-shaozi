@@ -1,9 +1,11 @@
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { issueSignedToken, presignUrl } from "@vercel/blob";
 import { z } from "zod";
-import { intakeEventSchema, prepareUploadSchema } from "@/lib/contracts/intake";
+import { intakeEventSchema, intakeEventStorageKey, prepareUploadSchema, stage0IntakeSource, type FileRef } from "@/lib/contracts/intake";
 import { readSiteEnv } from "@/lib/env";
+import { matchesPrivateBlobStore } from "@/lib/adapters/blob";
 import { queryRows, withWebsiteDb, type BusinessRow } from "@/lib/supabase/database";
+import { mailRestrictions } from "@/features/intake/mail-restrictions";
 import { hidden } from "./samples";
 
 class IntakeError extends Error {
@@ -41,21 +43,22 @@ async function boundedJson(request: Request) {
   catch { throw new IntakeError(400); }
 }
 
-const imageEvent = intakeEventSchema.extend({
-  items: z.array(z.object({
-    kind: z.literal("photo"), position: z.number().int().min(0).max(99),
-    attachmentRef: intakeEventSchema.shape.items.element.shape.attachmentRef.unwrap(),
-  }).strict()).min(1).max(100),
-});
-
 export async function sampleIntake(request: Request, phase: "prepare" | "submit") {
+  return receiveIntake(request, phase, true);
+}
+
+export async function receiveIntake(request: Request, phase: "prepare" | "submit", previewOnly = false) {
   const env = readSiteEnv();
-  if (env.environment !== "preview" || env.ci) return hidden();
-  if (!env.TEST_CALLBACK_ORIGIN || !env.STAGE0_INTAKE_TOKEN || !env.GROK_SENDER_SHA256 ||
+  const production = env.environment === "production";
+  if (env.ci || (env.environment !== "preview" && (!production || previewOnly))) return hidden();
+  const origin = production ? env.PROD_CALLBACK_ORIGIN : env.TEST_CALLBACK_ORIGIN;
+  const token = production ? env.GROK_INTAKE_TOKEN : env.STAGE0_INTAKE_TOKEN;
+  if (!origin || !token || !env.GROK_SENDER_SHA256 ||
       !env.BLOB_READ_WRITE_TOKEN || !env.BLOB_STORE_HOST) return hidden();
+  if (production && !matchesPrivateBlobStore(env.BLOB_READ_WRITE_TOKEN, env.BLOB_STORE_HOST)) return hidden();
   const requestOrigin = new URL(request.url).origin;
-  if (requestOrigin !== new URL(env.TEST_CALLBACK_ORIGIN).origin) return hidden();
-  if (!secretsMatch(request.headers.get("authorization"), "Bearer " + env.STAGE0_INTAKE_TOKEN)) {
+  if (requestOrigin !== new URL(origin).origin) return hidden();
+  if (!secretsMatch(request.headers.get("authorization"), "Bearer " + token)) {
     return new Response(null, { status: 401 });
   }
   try {
@@ -66,7 +69,7 @@ export async function sampleIntake(request: Request, phase: "prepare" | "submit"
     if (phase === "prepare") {
       const input = prepareUploadSchema.parse(raw);
       if (input.position >= env.INTAKE_MAX_ITEMS || input.sizeBytes > env.INTAKE_MAX_EVENT_BYTES) throw new IntakeError(413);
-      const objectKey = "stage0/test/" + randomUUID();
+      const objectKey = (production ? "stage0/prod/" : "stage0/test/") + randomUUID();
       const expiresAt = new Date(Date.now() + env.UPLOAD_GRANT_TTL_SECONDS * 1000);
       const token = await issueSignedToken({
         token: env.BLOB_READ_WRITE_TOKEN, pathname: objectKey, operations: ["put"],
@@ -99,23 +102,45 @@ export async function sampleIntake(request: Request, phase: "prepare" | "submit"
       });
       return Response.json({ objectKey, uploadUrl: presignedUrl, expiresAt: expiresAt.toISOString() });
     }
-    const input = imageEvent.parse(raw);
+    const input = intakeEventSchema.parse(raw);
+    const photos: { kind: "photo"; position: number; attachmentRef: FileRef }[] = [];
+    const diaries: { position: number; diaryText: string }[] = [];
+    for (const { kind, position, attachmentRef, diaryText } of input.items) {
+      if (kind === "photo") {
+        if (!attachmentRef || diaryText !== undefined) throw new IntakeError(400);
+        photos.push({ kind, position, attachmentRef });
+      } else {
+        if (diaryText === undefined || attachmentRef !== undefined) throw new IntakeError(400);
+        diaries.push({ position, diaryText });
+      }
+    }
     if (input.items.length > env.INTAKE_MAX_ITEMS ||
-        input.items.reduce((total, item) => total + item.attachmentRef.sizeBytes, 0) > env.INTAKE_MAX_EVENT_BYTES) throw new IntakeError(413);
+        photos.reduce((total, item) => total + item.attachmentRef.sizeBytes, 0) > env.INTAKE_MAX_EVENT_BYTES) throw new IntakeError(413);
     if (new Set(input.items.map((item) => item.position)).size !== input.items.length) throw new IntakeError(400);
+    const itemHints = input.items.flatMap(({ position, dateHint, exclusionQuote }) =>
+      dateHint === undefined && exclusionQuote === undefined ? [] : [{ position, dateHint, exclusionQuote }],
+    );
+    const hints = input.commonDateHint !== undefined || itemHints.length > 0
+      ? { commonDateHint: input.commonDateHint, items: itemHints }
+      : undefined;
+    // Keep only the extracted flags from mail-level quotes. Legacy attachment quotes retain their original contract.
+    const mail = input.restrictionQuotes?.length && mailRestrictions(photos.map(({ position }) => position),
+      input.restrictionQuotes.map((quote) => ({ quote })));
+    const restrictions = mail ? input.items.map(({ position }) => ({ position, flags: mail(position) })) : undefined;
+    const storedEventId = intakeEventStorageKey(stage0IntakeSource, input.eventId);
     const result = await withWebsiteDb(async (db) => {
-      await db.query("select pg_advisory_xact_lock(hashtextextended($1, 0))", ["stage0:submit:" + input.eventId]);
+      await db.query("select pg_advisory_xact_lock(hashtextextended($1, 0))", ["stage0:submit:" + storedEventId]);
       const [existing] = await queryRows<Pick<BusinessRow<"submissions">, "id" | "sender_hash"> & { job_id: string }>(db, `
         select s.id, s.sender_hash, j.id as job_id from submissions s join jobs j
         on j.payload->>'submissionId' = s.id::text and j.kind = 'foundation.intake'
-        where s.event_id = $1 and s.source = 'stage0-grok'`, [input.eventId]);
+        where s.event_id = $1 and s.source = $2`, [storedEventId, stage0IntakeSource]);
       if (existing) {
         if (existing.sender_hash !== sender) throw new IntakeError(409);
         return { submissionId: existing.id, jobId: existing.job_id, duplicate: true };
       }
       const submissionId = randomUUID();
       const jobId = randomUUID();
-      for (const { position, attachmentRef: file } of input.items) {
+      for (const { position, attachmentRef: file } of photos) {
         const verified = await db.query(`
           update stage0_uploads set used = true
           where object_key=$1 and event_id=$2 and sender_hash=$3 and position=$4
@@ -123,10 +148,18 @@ export async function sampleIntake(request: Request, phase: "prepare" | "submit"
         `, [file.objectKey, input.eventId, sender, position, file.mediaType, file.sizeBytes, file.sha256]);
         if (verified.rowCount !== 1) throw new IntakeError(400);
       }
-      await db.query("insert into submissions(id,event_id,sender_hash,received_at,source) values($1,$2,$3,$4,'stage0-grok')",
-        [submissionId, input.eventId, sender, input.receivedAt]);
-      await db.query("insert into jobs(id,kind,payload) values($1,'foundation.intake',$2)",
-        [jobId, { submissionId, items: input.items }]);
+      await db.query("insert into submissions(id,event_id,sender_hash,received_at,source,original_text) values($1,$2,$3,$4,$5,$6)",
+        [submissionId, storedEventId, sender, input.receivedAt, stage0IntakeSource, input.originalText ?? null]);
+      for (const { position, diaryText } of diaries) {
+        const itemId = randomUUID();
+        await db.query("insert into items(id,submission_id,position,kind) values($1,$2,$3,'diary')",
+          [itemId, submissionId, position]);
+        await db.query("insert into item_versions(item_id,version,diary_text) values($1,1,$2)", [itemId, diaryText]);
+      }
+      const payload = { submissionId, items: photos, ...(hints && { hints }),
+        ...(restrictions && { restrictions }), ...(photos.length > 0 && { prepareDisplay: true }) };
+      await db.query("insert into jobs(id,kind,payload,status) values($1,'foundation.intake',$2,$3)",
+        [jobId, payload, photos.length > 0 ? "queued" : "done"]);
       return { submissionId, jobId, duplicate: false };
     });
     return Response.json(result, { status: result.duplicate ? 200 : 202 });
