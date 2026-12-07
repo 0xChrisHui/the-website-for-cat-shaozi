@@ -30,6 +30,34 @@ function isMaintainer(login) {
 }
 
 const approvedFoundationRepairs = new Map([
+  [71, {
+    branch: "skin/memorial-from-54-2607",
+    reviewedBase: "75d178774946d4da67becbf895c60976def71eac",
+    reviewedHead: "e670fc5b5446bb6471cd985f29aa737028e36972",
+    paths: [
+      ".env.example",
+      "DESIGN.md",
+      "docs/decisions/memorial.md",
+      "e2e/features/memorial/layout.spec.ts",
+      "src/app/globals.css",
+      "src/app/layout.tsx",
+      "src/app/maintain/login/page.tsx",
+      "src/app/maintain/login/submit.tsx",
+      "src/app/maintain/page.tsx",
+      "src/app/maintain/review/actions.ts",
+      "src/app/maintain/review/inbox.tsx",
+      "src/app/maintain/review/workspace.module.css",
+      "src/app/page.tsx",
+      "src/app/timeline/page.tsx",
+      "src/components/ui/button.tsx",
+      "src/features/public/memorial.css",
+      "src/features/review/approve.test.ts",
+      "src/features/review/auto-approve.ts",
+      "src/features/review/auto-settings.ts",
+      "src/features/review/review-rows.ts",
+      "src/lib/env.ts",
+    ],
+  }],
   [68, {
     branch: "ops/production-content-intake",
     reviewedBase: "a7707952f6034984a6907fc1f1346759014f7629",
