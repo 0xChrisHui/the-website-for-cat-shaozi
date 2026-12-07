@@ -3,6 +3,7 @@ import { issueSignedToken, presignUrl } from "@vercel/blob";
 import { z } from "zod";
 import { intakeEventSchema, intakeEventStorageKey, prepareUploadSchema, stage0IntakeSource, type FileRef } from "@/lib/contracts/intake";
 import { readSiteEnv } from "@/lib/env";
+import { matchesPrivateBlobStore } from "@/lib/adapters/blob";
 import { queryRows, withWebsiteDb, type BusinessRow } from "@/lib/supabase/database";
 import { mailRestrictions } from "@/features/intake/mail-restrictions";
 import { hidden } from "./samples";
@@ -43,13 +44,21 @@ async function boundedJson(request: Request) {
 }
 
 export async function sampleIntake(request: Request, phase: "prepare" | "submit") {
+  return receiveIntake(request, phase, true);
+}
+
+export async function receiveIntake(request: Request, phase: "prepare" | "submit", previewOnly = false) {
   const env = readSiteEnv();
-  if (env.environment !== "preview" || env.ci) return hidden();
-  if (!env.TEST_CALLBACK_ORIGIN || !env.STAGE0_INTAKE_TOKEN || !env.GROK_SENDER_SHA256 ||
+  const production = env.environment === "production";
+  if (env.ci || (env.environment !== "preview" && (!production || previewOnly))) return hidden();
+  const origin = production ? env.PROD_CALLBACK_ORIGIN : env.TEST_CALLBACK_ORIGIN;
+  const token = production ? env.GROK_INTAKE_TOKEN : env.STAGE0_INTAKE_TOKEN;
+  if (!origin || !token || !env.GROK_SENDER_SHA256 ||
       !env.BLOB_READ_WRITE_TOKEN || !env.BLOB_STORE_HOST) return hidden();
+  if (production && !matchesPrivateBlobStore(env.BLOB_READ_WRITE_TOKEN, env.BLOB_STORE_HOST)) return hidden();
   const requestOrigin = new URL(request.url).origin;
-  if (requestOrigin !== new URL(env.TEST_CALLBACK_ORIGIN).origin) return hidden();
-  if (!secretsMatch(request.headers.get("authorization"), "Bearer " + env.STAGE0_INTAKE_TOKEN)) {
+  if (requestOrigin !== new URL(origin).origin) return hidden();
+  if (!secretsMatch(request.headers.get("authorization"), "Bearer " + token)) {
     return new Response(null, { status: 401 });
   }
   try {
@@ -60,7 +69,7 @@ export async function sampleIntake(request: Request, phase: "prepare" | "submit"
     if (phase === "prepare") {
       const input = prepareUploadSchema.parse(raw);
       if (input.position >= env.INTAKE_MAX_ITEMS || input.sizeBytes > env.INTAKE_MAX_EVENT_BYTES) throw new IntakeError(413);
-      const objectKey = "stage0/test/" + randomUUID();
+      const objectKey = (production ? "stage0/prod/" : "stage0/test/") + randomUUID();
       const expiresAt = new Date(Date.now() + env.UPLOAD_GRANT_TTL_SECONDS * 1000);
       const token = await issueSignedToken({
         token: env.BLOB_READ_WRITE_TOKEN, pathname: objectKey, operations: ["put"],
@@ -139,8 +148,8 @@ export async function sampleIntake(request: Request, phase: "prepare" | "submit"
         `, [file.objectKey, input.eventId, sender, position, file.mediaType, file.sizeBytes, file.sha256]);
         if (verified.rowCount !== 1) throw new IntakeError(400);
       }
-      await db.query("insert into submissions(id,event_id,sender_hash,received_at,source) values($1,$2,$3,$4,$5)",
-        [submissionId, storedEventId, sender, input.receivedAt, stage0IntakeSource]);
+      await db.query("insert into submissions(id,event_id,sender_hash,received_at,source,original_text) values($1,$2,$3,$4,$5,$6)",
+        [submissionId, storedEventId, sender, input.receivedAt, stage0IntakeSource, input.originalText ?? null]);
       for (const { position, diaryText } of diaries) {
         const itemId = randomUUID();
         await db.query("insert into items(id,submission_id,position,kind) values($1,$2,$3,'diary')",

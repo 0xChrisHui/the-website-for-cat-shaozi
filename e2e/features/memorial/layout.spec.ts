@@ -2,14 +2,17 @@ import { expect, test } from "../../support/fixture";
 import { assertPage } from "../../support/assert-page";
 
 test("首页与匿名时间线", async ({ page, pageErrors, api }, info) => {
+  await page.emulateMedia({ colorScheme: "dark" });
   expect((await page.goto("/"))?.status()).toBe(200);
+  await expect(page.locator("body")).toHaveCSS("background-color", "rgb(250, 248, 243)");
+  await expect(page.getByRole("link", { name: "首页", exact: true })).toHaveText("猫咪纪念站");
+  await expect(page.getByRole("link", { name: "照片", exact: true })).toHaveAttribute("href", "/photos");
   const hero = page.getByRole("img", { name: "一只橘白猫闭眼小憩" });
   const showsFallback = await hero.count() > 0;
   if (!process.env.BASE_URL) expect(showsFallback).toBe(true);
   await assertPage(page, pageErrors, info);
   await page.getByRole("link", { name: "时间线", exact: true }).click();
   await expect(page.getByRole("heading", { name: "时间线" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "维护后台" })).toHaveCount(0);
 
   if (showsFallback) {
     await expect(page.getByText("预览样片与虚构日记")).toBeVisible();
@@ -27,11 +30,12 @@ test("首页与匿名时间线", async ({ page, pageErrors, api }, info) => {
   await assertPage(page, pageErrors, info);
 });
 
-test("自动验收会话、投稿待办和退出", async ({ page, startSample, pageErrors }, info) => {
+test("Preview 样本登录、投稿待办和退出", async ({ page, pageErrors }, info) => {
   await page.goto("/maintain");
   await expect(page.getByRole("heading", { name: "维护者登录" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "样本登录" })).toHaveCount(0);
-  await startSample();
+  await expect(page.locator("body")).toHaveCSS("background-color", "rgb(244, 246, 249)");
+  await expect(page.getByRole("button", { name: "登录", exact: true })).toHaveCSS("background-color", "rgb(9, 88, 217)");
+  await page.getByRole("button", { name: "样本登录" }).click();
   await expect(page.getByRole("heading", { name: "维护后台" })).toBeVisible();
   await assertPage(page, pageErrors, info);
   await page.getByRole("link", { name: "投稿待办" }).click();

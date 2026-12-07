@@ -30,6 +30,7 @@
     "@dha-team/arbundles": "1.2.0",
     "@supabase/ssr": "0.12.7",
     "@supabase/supabase-js": "2.119.2",
+    "@tanstack/react-table": "8.21.3",
     "@vercel/blob": "2.9.0",
     "archiver": "8.0.0",
     "clsx": "2.1.1",

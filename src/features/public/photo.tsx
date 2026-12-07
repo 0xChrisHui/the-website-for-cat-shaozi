@@ -8,7 +8,7 @@ export function PublicPhoto({ src, alt, cover = false }: { src: string; alt: str
   const [preserveFrame, setPreserveFrame] = useState(false);
 
   return (
-    <div className={cover ? "photo-frame photo-frame-cover" : "photo-frame"}>
+    <div className={cover ? "photo-frame photo-frame-cover" : "photo-frame"} onErrorCapture={() => setFailed(true)}>
       {failed ? (
         <p role="status" className="p-4 text-center">照片暂时无法显示</p>
       ) : (
@@ -21,7 +21,10 @@ export function PublicPhoto({ src, alt, cover = false }: { src: string; alt: str
           loading={cover ? "eager" : "lazy"}
           fetchPriority={cover ? "high" : undefined}
           className={cover && !preserveFrame ? "object-cover" : "object-contain"}
-          onError={() => setFailed(true)}
+          ref={(image) => {
+            // A failed response may arrive before React attaches the capture handler.
+            if (image?.complete && image.naturalWidth === 0) setFailed(true);
+          }}
           onLoad={cover ? ({ currentTarget }) => {
             const ratio = currentTarget.naturalWidth / currentTarget.naturalHeight;
             setPreserveFrame(ratio < 1.5 || ratio > 1.9);

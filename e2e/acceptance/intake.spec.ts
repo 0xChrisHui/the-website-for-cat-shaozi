@@ -3,9 +3,9 @@ import { assertPage } from "../support/assert-page";
 import flag from "./delivered/intake.json" with { type: "json" };
 
 if (flag.delivered) {
-  test("投稿重投和待确认日期", async ({ page, startSample, pageErrors }, info) => {
+  test("投稿重投和待确认日期", async ({ page, pageErrors }, info) => {
     await page.goto("/maintain/login");
-    await startSample();
+    await page.getByRole("button", { name: "样本登录" }).click();
     await page.getByRole("link", { name: "投稿待办" }).click();
     await page.getByRole("button", { name: "投递样本" }).click();
     await page.getByRole("button", { name: "重投同一事件" }).click();

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { connection } from "next/server";
 import { PublicPhoto } from "@/features/public/photo";
 import { readTimelineView, type samplePhotos } from "@/features/public/sample-content";
@@ -5,7 +6,7 @@ import { SamplePhoto } from "@/features/public/sample-photo";
 
 type TimelineEntry = {
   id: string;
-  localDate: string;
+  localDate: string | null;
   kind: "photo" | "diary";
   title?: string;
   caption?: string;
@@ -29,6 +30,7 @@ export default async function TimelinePage() {
       <header className="timeline-intro">
         <h1 className="public-title">时间线</h1>
         {timeline?.kind === "sample" && <p className="mt-3 text-muted-foreground">预览样片与虚构日记</p>}
+        <Link href="/photos" className="mt-3 inline-flex min-h-11 items-center text-primary underline underline-offset-4">照片</Link>
       </header>
       {!timeline ? (
         <p role="status" className="rounded-lg bg-muted p-6 text-muted-foreground">时间线暂时无法加载，请稍后刷新。</p>
@@ -37,17 +39,19 @@ export default async function TimelinePage() {
       ) : (
         <ol className="space-y-10 sm:space-y-14">
           {Array.from(Map.groupBy(entries, (item) => item.localDate), ([date, items]) => (
-            <li key={date} className="timeline-day border-t border-border pt-5">
-              <h2 className="font-heading text-base font-semibold tabular-nums">
+            <li key={date ?? "undated"} className="timeline-day border-t border-border pt-5">
+              {date && <h2 className="font-heading text-base font-semibold tabular-nums">
                 <time dateTime={date}>{date}</time>
-              </h2>
+              </h2>}
               <ol className="timeline-items">
                 {items.map((item) => (
                   <li key={item.id} className={item.kind === "diary" ? "timeline-diary min-w-0 wrap-anywhere" : "min-w-0 wrap-anywhere"}>
                     {item.kind === "photo" ? (
                       <figure>
                         {item.samplePhoto ? <SamplePhoto photo={item.samplePhoto} />
-                          : item.publicMediaRef ? <PublicPhoto src={item.publicMediaRef} alt={item.title || "猫咪照片"} />
+                          : item.publicMediaRef ? <Link href={`/photos/${item.id}`} className="block" aria-label={item.title || "查看照片"}>
+                            <PublicPhoto src={item.publicMediaRef} alt={item.title || "猫咪照片"} />
+                          </Link>
                             : <p className="photo-frame p-4 text-center">暂无可展示照片</p>}
                         {(item.title || item.caption || item.diaryText) && (
                           <figcaption className="mt-3 space-y-1 text-muted-foreground">

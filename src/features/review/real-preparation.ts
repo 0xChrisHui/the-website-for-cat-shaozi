@@ -1,14 +1,19 @@
 import "server-only";
 
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import type { PoolClient } from "pg";
 import { lockExportScope } from "@/features/foundation/private-export";
 import { z } from "zod";
 import { displayBinding, displayJobKind } from "@/features/intake/review-display";
-import { displayKey } from "@/features/public/media-key";
+import { displayKey, sampleDisplayKey } from "@/features/public/media-key";
 import { readSiteEnv } from "@/lib/env";
 import { withWebsiteDb } from "@/lib/supabase/database";
 import { readRealPreparation, readReviewBlob } from "./mail-preparation";
-import { ReviewConflict } from "./approve";
+import { inboxRights } from "./inbox-policy";
+import { draftBinding, ReviewConflict } from "./approve";
+import { optionalDraftDate } from "./draft";
+import { draftToken } from "./inbox-policy";
 import { testPhotoReview } from "./photo-decision";
 import { findSubmission, readReviewItems, reviewScope, type ReviewScope } from "./store";
 
@@ -17,7 +22,7 @@ export function realPreparationEnabled(scope: ReviewScope) {
 }
 
 export async function changeRealPreparation(submissionId: string, binding: unknown,
-  change: { kind: "prepare" } | { kind: "save"; date: unknown; publicView: boolean; privateExport: boolean; arweave: boolean; nft: boolean },
+  change: { kind: "prepare" } | { kind: "save"; date: unknown; publicView: boolean; privateExport: boolean; arweave: boolean; nft: boolean; draft?: unknown },
 ) {
   const scope = await reviewScope();
   if (!scope?.ready || scope.sample || !z.uuid().safeParse(submissionId).success) throw new ReviewConflict();
@@ -41,7 +46,13 @@ export async function changeRealPreparation(submissionId: string, binding: unkno
       await queueDisplay(db, itemId, versionId, job);
       return;
     }
-    const date = z.iso.date().refine((value) => !value.startsWith("0000-")).parse(change.date);
+    if (change.draft) {
+      const [id, version, revision, token] = draftBinding.parse(change.draft);
+      if (id !== itemId || version !== versionId || revision !== item.draft_version || token !== draftToken(item)) {
+        throw new ReviewConflict();
+      }
+    }
+    const date = optionalDraftDate.parse(change.date);
     const { publicView, privateExport, arweave, nft } = change;
     if ((restrictions.site && publicView) || (restrictions.zip && privateExport) ||
       (restrictions.chain && (arweave || nft)) || (restrictions.nft && nft)) throw new ReviewConflict();
@@ -64,21 +75,21 @@ export async function changeRealPreparation(submissionId: string, binding: unkno
   });
 }
 
-export function reviewDisplayUrl(submissionId: string, itemId: string, versionId: string) {
-  return "/maintain/review/" + submissionId + "/display?" + new URLSearchParams({ item: itemId, version: versionId });
-}
-
 export async function readPrivateReviewDisplay(submissionId: string, binding: unknown, signal: AbortSignal) {
   const scope = await reviewScope();
   const parsed = displayBinding.safeParse(binding);
-  if (!scope?.ready || scope.sample || !parsed.success || !z.uuid().safeParse(submissionId).success) return null;
+  if (!scope?.ready || !parsed.success || !z.uuid().safeParse(submissionId).success) return null;
   const { itemId, versionId } = parsed.data;
   return withWebsiteDb(async (db) => {
     const submission = await findSubmission(db, scope, submissionId);
     if (!submission) return null;
     const item = (await readReviewItems(db, submissionId)).find(({ id }) => id === itemId);
-    if (!item || item.version_id !== versionId || item.withdrawn_at || item.kind !== "photo") return null;
-    // Only read the worker's verified, metadata-free private derivative for the exact version.
+    if (!item || item.version_id !== versionId || item.withdrawn_at || item.kind !== "photo" || item.exclusion !== "none") return null;
+    const setup = await readRealPreparation(db, submissionId, submission.received_at);
+    if (setup.metadata(item.position).restrictions.uncertain) return null;
+    if (scope.sample) return item.processed_media_ref === sampleDisplayKey
+      ? readFile(join(process.cwd(), "src/features/public/photos/nap.webp"), { signal }) : null;
+    if ((!setup.found && !item.rights) || !setup.displayReady(item)) return null;
     return readReviewBlob(displayKey(itemId, versionId), signal);
   });
 }
@@ -96,8 +107,7 @@ async function queueDisplay(db: PoolClient, itemId: string, versionId: string,
 
 export async function retryInboxDisplays(submissionId: string, binding: unknown, force: boolean) {
   const scope = await reviewScope();
-  if (!scope?.ready || !testPhotoReview(readSiteEnv().environment, scope.sample) ||
-      !z.uuid().safeParse(submissionId).success) throw new ReviewConflict();
+  if (!scope?.ready || scope.sample || !z.uuid().safeParse(submissionId).success) throw new ReviewConflict();
   const versions = z.array(displayBinding).min(1).max(100).parse(binding);
   return withWebsiteDb(async (db) => {
     await lockExportScope(db, null);
@@ -108,8 +118,28 @@ export async function retryInboxDisplays(submissionId: string, binding: unknown,
     if (!setup.found || setup.active) throw new ReviewConflict();
     for (const { itemId, versionId } of versions) {
       const item = items.find(({ id }) => id === itemId);
-      if (!item || item.version_id !== versionId || item.kind !== "photo" || item.withdrawn_at || item.approval) throw new ReviewConflict();
+      if (!item || item.version_id !== versionId || item.kind !== "photo" || item.exclusion !== "none" ||
+          !inboxRights(item, setup.metadata(item.position).restrictions)) throw new ReviewConflict();
       if (force || !setup.displayReady(item)) await queueDisplay(db, itemId, versionId, setup.job(itemId, versionId));
     }
+  });
+}
+
+export async function retryInboxIntake(submissionId: string) {
+  const scope = await reviewScope();
+  if (!scope?.ready || scope.sample || !z.uuid().safeParse(submissionId).success) throw new ReviewConflict();
+  await withWebsiteDb(async (db) => {
+    await lockExportScope(db, null);
+    const submission = await findSubmission(db, scope, submissionId, true);
+    if (!submission) throw new ReviewConflict();
+    const items = await readReviewItems(db, submissionId, true);
+    if (items.some((item) => item.withdrawn_at)) throw new ReviewConflict();
+    const { failedIntakeId } = await readRealPreparation(db, submissionId, submission.received_at);
+    if (!failedIntakeId) throw new ReviewConflict();
+    const result = await db.query(
+      "update jobs set status='queued', reason=null, updated_at=now() where id=$1 and status='needs_attention'",
+      [failedIntakeId],
+    );
+    if (!result.rowCount) throw new ReviewConflict();
   });
 }

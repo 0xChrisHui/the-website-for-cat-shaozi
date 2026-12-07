@@ -12,9 +12,9 @@ test("匿名及无签名样本无法打开审核", async ({ page, context, baseU
 
 // The default Playwright server has CI=true and intentionally lacks a business database.
 if (process.env.BASE_URL) {
-  test("审核样本发布当前版本并撤下旧媒体", async ({ page, startSample, context, api, pageErrors }, info) => {
+  test("审核样本发布当前版本并撤下旧媒体", async ({ page, context, api, pageErrors }, info) => {
     await page.goto("/maintain/login");
-    await startSample();
+    await page.getByRole("button", { name: "样本登录" }).click();
     await page.getByRole("link", { name: "审核投稿" }).click();
     await page.getByRole("button", { name: "准备审核样本" }).click();
     await page.getByRole("link", { name: /待审核/ }).click();

@@ -1,181 +1,189 @@
 import Link from "next/link";
-import { readRealPreparations } from "@/features/review/mail-preparation";
-import { readSiteEnv } from "@/lib/env";
-import { testPhotoReview } from "@/features/review/photo-decision";
-import { reviewDisplayUrl } from "@/features/review/real-preparation";
-import { inboxPlan } from "@/features/review/inbox-policy";
-import { inboxPageSize, readInboxSubmissions, type ReviewScope } from "@/features/review/store";
-import { withWebsiteDb } from "@/lib/supabase/database";
-import { canPublish, readReviewItemsBySubmission } from "@/features/review/review-rows";
+import { Button } from "@/components/ui/button";
+import type { ContentRecord } from "./row-editor";
+import { ContentViews } from "./content-views";
 import { readAutoApproval } from "@/features/review/auto-settings";
-import { confirmInbox, retryInbox, setAutoApproval, withdrawInbox } from "./actions";
+import { ViewToolbar, Workspace } from "./workspace-controls";
+import styles from "./workspace.module.css";
+import { createPublicSampleTicket, sampleSecret } from "@/features/foundation/samples";
+import { readRealPreparation } from "@/features/review/mail-preparation";
+import { bindInboxItem, draftToken, inboxMetadata, inboxPlan } from "@/features/review/inbox-policy";
+import { canPublish, inboxPageSize, readInboxSubmissions, readReviewItems, type ReviewScope } from "@/features/review/store";
+import { sampleDisplayKey } from "@/features/public/media-key";
+import { withWebsiteDb } from "@/lib/supabase/database";
+import { setAutoApproval, prepareSample, retryInbox, withdrawInbox } from "./actions";
 import { InboxButton, InboxPreview, RefreshInbox } from "./inbox-controls";
+import { inboxHref, legacyReviewHref, type InboxQuery } from "./query";
 
 const receivedTime = new Intl.DateTimeFormat("zh-CN", {
   dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Shanghai",
 });
+const stateLabels = { all: "全部", pending: "待审核", approved: "已通过", withdrawn: "已撤下" };
 const messages: Record<string, string> = {
-  confirmed: "已确认审核。",
+  saved: "已保存待审。", revised: "已保存修订，等待审核。",
+  confirmed: "已确认审核。可在「已通过」查看完成的投稿。",
   conflict: "操作未保存。请核对当前版本、投稿状态和预览后重试。",
-  preparing: "已请求准备预览。",
+  blocked: "暂不能审核通过。请先处理投稿中的原件或预览问题。",
+  preparing: "已请求重试，处理完成后可重新审核。",
   withdrawn: "投稿已撤下。",
+  "auto-started": "已开启自动审批，正在处理历史待审与后续来稿。",
+  "auto-stopped": "已关闭自动审批。",
 };
 
-export async function ReviewInbox({ scope, status, page = 1 }: { scope: ReviewScope; status?: string; page?: number }) {
-  if (!scope.ready) return <p role="status">审核数据库暂不可用。</p>;
-  const { entries, morePending, autoApproval } = await withWebsiteDb(async (db) => {
-    const rows = await readInboxSubmissions(db, scope, page);
-    const morePending = rows.filter(({ pending }) => pending).length > inboxPageSize;
-    const visible = morePending ? rows.filter(({ pending }, index) => !pending || index < inboxPageSize) : rows;
-    const items = await readReviewItemsBySubmission(db, visible.map(({ id }) => id));
-    const preparations = await readRealPreparations(db, visible);
-    const entries = visible.map((row) => ({
-      row,
-      items: items.get(row.id) ?? [],
-      setup: preparations.get(row.id)!,
-    }));
-    return { entries, morePending, autoApproval: await readAutoApproval(db) };
+export async function ReviewInbox({ scope, status, query }: { scope: ReviewScope; status?: string; query: InboxQuery }) {
+  if (!scope.ready) return scope.sample ? null : <p role="status">审核数据库暂不可用。</p>;
+  const { entries, more, automatic } = await withWebsiteDb(async (db) => {
+    const rows = await readInboxSubmissions(db, scope, query.state, query.page, query.entry);
+    const entries = [];
+    for (const row of rows.slice(0, inboxPageSize)) {
+      const items = await readReviewItems(db, row.id);
+      const setup = await readRealPreparation(db, row.id, row.received_at);
+      entries.push({ row, items, setup });
+    }
+    return { entries, more: rows.length > inboxPageSize, automatic: !scope.sample && await readAutoApproval(db) };
   });
-  const canPreparePreviews = testPhotoReview(readSiteEnv().environment, scope.sample);
   const active = entries.some(({ setup, items }) => setup.active || items.some((item) => {
     const status = setup.job(item.id, item.version_id)?.status;
     return status === "queued" || status === "running";
   }));
+  const notice = status && Object.hasOwn(messages, status) ? messages[status] : null;
+  const secret = scope.sample && sampleSecret();
+  const ticket = scope.sample && secret && createPublicSampleTicket(scope.sample, secret);
 
-  function card({ row, items, setup }: (typeof entries)[number], open = false) {
+  function content({ row, items, setup }: (typeof entries)[number]) {
     const live = items.filter((item) => !item.withdrawn_at);
-    const candidates = setup.found && !setup.active
-      ? live.filter((item) => inboxPlan(item, setup.metadata(item.position))) : [];
-    const photos = candidates.filter(({ kind, exclusion }) => kind === "photo" && exclusion === "none");
-    const waiting = photos.some((item) => {
-      const state = setup.job(item.id, item.version_id)?.status;
-      return state === "queued" || state === "running";
-    });
-    const needsDisplay = photos.some((item) => {
-      const rights = inboxPlan(item, setup.metadata(item.position));
-      return (rights?.publicView || rights?.privateExport) && !setup.displayReady(item);
-    });
-    const previewPhotos = canPreparePreviews && setup.found && !setup.active
-      ? live.filter((item) => {
-        const job = setup.job(item.id, item.version_id);
-        return item.kind === "photo" && !item.approval && job?.status !== "queued" && job?.status !== "running";
-      }) : [];
-    const missingPreviews = previewPhotos.filter((item) => !setup.displayReady(item));
-    const canWithdraw = live.some((item) => item.approval);
+    const metadata = (item: (typeof items)[number]) => inboxMetadata(item, setup.metadata(item.position), setup.found);
+    const bindings = live.map((item) => bindInboxItem(item, metadata(item)));
+    const diaryTarget = live.some((item) => item.kind === "diary") ? undefined :
+      live.find((item) => item.kind === "photo" && !item.approval && !item.historical_approval)?.id;
     const photoCount = Math.max(setup.photoCount, items.filter(({ kind }) => kind === "photo").length);
-    const needsAuthorization = live.some((item) => item.kind === "photo" && !item.approval &&
-      setup.metadata(item.position).restrictions.uncertain);
-    const label = row.pending
-      ? setup.active || waiting ? "正在准备私有预览" : needsAuthorization ? "待核对授权" : "待审核"
-      : live.some((item) => item.approval) ? "已审核" : "已撤下";
-    return <li key={row.id} className="rounded-lg border border-border bg-surface">
-      <details open={open}>
-        <summary className="min-h-11 cursor-pointer rounded-lg px-4 py-3 font-medium hover:bg-muted">
-          <time dateTime={row.received_at.toISOString()}>{receivedTime.format(row.received_at)}</time>
-          <span className="ml-3 text-sm text-muted-foreground">{photoCount} 张照片</span>{" "}
-          <span className="review-status text-sm" data-tone={row.pending ? "pending" : label === "已审核" ? "complete" : undefined}>{label}</span>
-        </summary>
-        <div className="space-y-4 border-t border-border p-4 sm:p-5">
-          {setup.active && <p role="status">正在接收原件并准备私有预览…</p>}
-          {setup.status === "needs_attention" && <p role="status">部分原件或预览准备失败。已接收的条目如下。</p>}
-          <ul className="divide-y divide-border">
-            {items.map((item) => {
-              const photo = item.kind === "photo";
-              const number = setup.photoNumber(item.position) ?? items.filter((other) =>
-                other.kind === "photo" && other.position <= item.position).length;
-              const metadata = setup.metadata(item.position);
-              const { restrictions } = metadata;
-              const rights = inboxPlan(item, metadata);
-              const job = setup.job(item.id, item.version_id);
-              const published = item.approval?.published === true && item.approval.public_view === true && canPublish(item, false);
-              const publicPhoto = photo && published;
-              const uncertainPhoto = photo && !item.withdrawn_at && !item.approval && restrictions.uncertain;
-              const privatePhoto = photo && !item.withdrawn_at;
-              const localDate = rights?.localDate ?? item.local_date;
-              return <li key={item.id} className="min-w-0 space-y-2 py-4 first:pt-0">
-                <h3 className="font-semibold">{photo ? "照片 " + number : "日记"}</h3>
-                {item.withdrawn_at ? <p className="text-muted-foreground">已撤下</p>
-                  : item.approval ? <p className="text-muted-foreground">
-                    {published ? "已发布" : "已审核 · 私有"}
-                  </p> : item.historical_approval ? <p className="text-muted-foreground">有历史审核记录</p> : null}
-                {item.approval?.source === "automatic" && !item.withdrawn_at && <p>自动批准</p>}
-                <div className={photo ? "grid gap-3 sm:grid-cols-2 sm:gap-5" : undefined}>
-                  {publicPhoto ? (
-                    <InboxPreview key={item.version_id + "-public"} src={"/api/media/" + item.id}
-                      alt={`照片 ${number} 公开预览`} number={number} />
-                  ) : privatePhoto && (
-                    <InboxPreview key={item.version_id + "-" + (job?.updated_at ?? setup.status ?? "intake")}
-                      number={number} src={reviewDisplayUrl(row.id, item.id, item.version_id)} />
-                  )}
-                  {uncertainPhoto && <p className="text-muted-foreground">用途或照片范围待确认。</p>}
-                  <div className="min-w-0 space-y-2 wrap-anywhere">
-                    {localDate && <p>条目日期：<time dateTime={localDate}>{localDate}</time></p>}
-                    {!photo && !item.withdrawn_at && item.diary_text &&
-                      <p className="whitespace-pre-wrap wrap-anywhere">{item.diary_text}</p>}
-                    {item.exclusion !== "none" && <p>保留已有排除记录</p>}
-                    {restrictions.uncertain && <p>邮件限制或照片范围不明确，需核对</p>}
-                    {restrictions.site && <p>邮件限制：不公开</p>}
-                    {restrictions.zip && <p>邮件限制：不纳入私有 ZIP</p>}
-                    {restrictions.chain && <p>邮件限制：不上链（归档和 NFT）</p>}
-                    {restrictions.nft && !restrictions.chain && <p>邮件限制：不铸造 NFT</p>}
-                  </div>
-                </div>
-              </li>;
-            })}
-          </ul>
-          {candidates.length > 0 && live.some((item) => setup.metadata(item.position).restrictions.uncertain) &&
-            <p>本次只批准用途明确的条目。</p>}
-          {candidates.length > 0 && !needsDisplay && <form action={confirmInbox.bind(null, row.id,
-            live.map((item) => [item.id, item.version_id, inboxPlan(item, setup.metadata(item.position))?.snapshot ?? null]))}>
-            <InboxButton label="批准投稿" pendingLabel="正在批准…" />
-          </form>}
-          {missingPreviews.length > 0 && <form action={retryInbox.bind(null, row.id, missingPreviews.map((item) => ({
+    const blocked = setup.active || setup.status === "needs_attention" || setup.missingPhotos(items);
+    const canPreview = (item: (typeof items)[number]) =>
+      item.kind === "photo" && !item.withdrawn_at && item.exclusion === "none" && !metadata(item).restrictions.uncertain &&
+      (scope.sample ? item.processed_media_ref === sampleDisplayKey : setup.displayReady(item));
+    const displayUrl = (item: (typeof items)[number]) => "/maintain/review/" + row.id + "/display?" +
+      new URLSearchParams({ item: item.id, version: item.version_id });
+    const retryIntake = setup.failedIntakeId && !items.some((item) => item.withdrawn_at);
+    const title = items.find((item) => item.title)?.title || photoCount + " 张照片";
+    const timestamp = <time dateTime={row.received_at.toISOString()}>{receivedTime.format(row.received_at)}</time>;
+
+    const detailId = "submission-" + row.id;
+    const badge = <span className={styles.badge} data-state={row.state}>{stateLabels[row.state]}</span>;
+    function itemDetails(item: (typeof items)[number]) {
+      const photo = item.kind === "photo";
+      const number = setup.photoNumber(item.position) ?? items.filter((other) =>
+        other.kind === "photo" && other.position <= item.position).length;
+      const hints = metadata(item);
+      const { restrictions } = hints;
+      const rights = inboxPlan(item, hints);
+      const job = setup.job(item.id, item.version_id);
+      const waiting = job?.status === "queued" || job?.status === "running";
+      const ready = scope.sample ? item.processed_media_ref === sampleDisplayKey : setup.displayReady(item);
+
+      const draft = !item.withdrawn_at && !item.approval && !item.historical_approval;
+      const localDate = item.local_date;
+      const label = photo ? "照片 " + number : "日记";
+      return <li key={item.id} className="min-w-0 space-y-2 rounded-md border p-3">
+        <h3 className="font-medium">{label}{item.title && " · " + item.title}</h3>
+        {localDate && <p>条目日期 <time dateTime={localDate}>{localDate}</time></p>}
+        {draft && hints.date && hints.date !== localDate && <p>收件日期提示 {hints.date}</p>}
+        {item.withdrawn_at ? <p>已撤下</p> : item.approval ? <p>
+          {item.approval.published && canPublish(item, Boolean(scope.sample)) ? "已发布" : "已审核 · 私有"}
+          {item.approval.source === "automatic" && " · 自动批准"}
+        </p> : item.historical_approval ? <p>有历史审核记录</p> : null}
+        {item.exclusion === "explicit" && <p>私有 · 保留已有排除记录</p>}
+        {(restrictions.uncertain || item.exclusion === "ambiguous") && <p>邮件限制或照片范围不明确，需核对。</p>}
+        {restrictions.site && <p>邮件限制：不公开</p>}
+        {restrictions.zip && <p>邮件限制：不纳入私有 ZIP</p>}
+        {restrictions.chain && <p>邮件限制：不上链</p>}
+        {restrictions.nft && !restrictions.chain && <p>邮件限制：不铸造 NFT</p>}
+        {canPreview(item) && <InboxPreview key={job?.updated_at ?? item.version_id} number={number} src={displayUrl(item)} />}
+        {photo && draft && rights && item.exclusion === "none" && !scope.sample && !setup.active && !retryIntake &&
+          (waiting ? <p>正在准备私有预览…</p> : <form action={retryInbox.bind(null, query, row.id, {
             itemId: item.id, versionId: item.version_id,
-          })), false)}>
-            <InboxButton label={missingPreviews.some((item) => setup.job(item.id, item.version_id)?.status === "needs_attention")
-              ? "重试准备私有预览" : "准备私有预览"} pendingLabel="正在请求…" />
-          </form>}
-          {previewPhotos.length > 0 && missingPreviews.length === 0 && <details>
-            <summary className="flex min-h-11 cursor-pointer items-center underline">预览准备</summary>
-            <form className="mt-2" action={retryInbox.bind(null, row.id, previewPhotos.map((item) => ({
-              itemId: item.id, versionId: item.version_id,
-            })), true)}>
-              <InboxButton variant="secondary" label="重试准备私有预览" pendingLabel="正在请求…" />
-            </form>
-          </details>}
-          {canWithdraw && <form action={withdrawInbox.bind(null, row.id)}>
-            <InboxButton variant="secondary" label="撤下投稿" pendingLabel="正在撤下…" />
-          </form>}
-        </div>
-      </details>
-    </li>;
+          })}>
+            {!ready && <p>{job?.reason || "私有预览待准备。"}</p>}
+            <InboxButton label={ready || job ? "重试准备私有预览" : "准备私有预览"} pendingLabel="正在请求…" />
+          </form>)}
+        {!draft && item.caption && <p className="whitespace-pre-wrap wrap-anywhere">{item.caption}</p>}
+        {!photo && item.diary_text && <p className="whitespace-pre-wrap wrap-anywhere">{item.diary_text}</p>}
+        {photo && item.id === diaryTarget && <p className="text-sm">补写的日记仅在后台可见。</p>}
+      </li>;
+    }
+
+    const actions = <div className="space-y-2">
+      {blocked && <p>{setup.active ? "正在接收原件并准备私有预览…" : setup.reason || "部分原件或预览准备失败。"}</p>}
+      {retryIntake && <form action={retryInbox.bind(null, query, row.id, undefined)}>
+        <InboxButton label="重试接收并准备预览" pendingLabel="正在请求…" />
+        <p className="mt-1 text-sm">如仍无法读取原件，请重新提供可用附件。</p>
+      </form>}
+      {live.some((item) => item.exclusion === "ambiguous" || metadata(item).restrictions.uncertain) &&
+        <p>部分条目的用途需核对。</p>}
+      {live.some((item) => item.approval) && <form action={withdrawInbox.bind(null, query, row.id)}>
+        <InboxButton label={scope.sample ? "撤下" : "撤下投稿"} pendingLabel="正在撤下…" />
+      </form>}
+      {ticket && live.some((item) => item.approval?.published && canPublish(item, true)) &&
+        <p><Link className="underline" prefetch={false} href={"/api/debug/samples/public?" + new URLSearchParams({ ticket })}>
+          打开公开样本
+        </Link></p>}
+      {scope.sample && row.state === "pending" && <Link className="text-sm underline" href={legacyReviewHref(row.id)}>待审核 · 样本详情</Link>}
+    </div>;
+    const record: ContentRecord = { id: row.id, title, received: row.received_at.toISOString(), state: row.state,
+      contentDate: items.find((item) => item.local_date)?.local_date ?? null, bindings, items: items.map((item, index) => {
+        const photo = item.kind === "photo";
+        const number = setup.photoNumber(item.position) ?? items.slice(0, index + 1).filter((other) => other.kind === "photo").length;
+        const copy = item.pending_revision ?? item;
+        const replacement = item.pending_replacement_id ?? item.approved_replacement_id;
+        const editable = !item.withdrawn_at && Boolean(item.approval || !item.historical_approval);
+        const replaceable = photo && editable && item.exclusion === "none" && !metadata(item).restrictions.uncertain;
+        return { id: item.id, version: item.version_id, token: draftToken(item), photo, number,
+          label: photo ? "照片 " + number : "日记", date: copy.local_date ?? "", title: copy.title ?? "",
+          caption: copy.caption ?? "", tags: (copy.tags ?? []).join("，"), tagValues: copy.tags ?? [], diary: copy.diary_text ?? "",
+          hasDiary: !photo || item.id === diaryTarget, editable, replaceable,
+          preview: replaceable && replacement ? "/maintain/review/" + row.id + "/replacement?" +
+            new URLSearchParams({ item: item.id, version: item.version_id, id: replacement }) : canPreview(item) ? displayUrl(item) : null };
+      }) };
+    const detail = <article id={detailId} key={row.id} className={styles.detail} aria-labelledby={detailId + "-title"}>
+      <header><div><h3 id={detailId + "-title"}>{title}</h3><p>收件于 {timestamp}</p></div>{badge}</header>
+      {row.original_text && <section aria-label="投稿原文" className={styles.original}>
+        <h4>投稿原文</h4><p className="whitespace-pre-wrap wrap-anywhere">{row.original_text}</p>
+      </section>}
+      {items.length > 0 ? <ul className={styles.attachments}>{items.map(itemDetails)}</ul> : <p>暂无可核对的条目。</p>}
+      {actions}
+    </article>;
+    return { record, detail };
   }
 
-  const pending = entries.filter(({ row }) => row.pending);
-  const reviewed = entries.filter(({ row }) => !row.pending);
-  return <>
-    {(active || (autoApproval && pending.length > 0)) && <RefreshInbox />}
-    {status && Object.hasOwn(messages, status) && <p role="status">{messages[status]}</p>}
-    <section className="space-y-4" aria-labelledby="pending-heading">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 id="pending-heading" className="font-heading text-xl font-semibold">待审核投稿</h2>
-        {pending.length > 0 && <span className="text-sm text-muted-foreground">本页 {pending.length} 封</span>}
-      </div>
-      {pending.length ? <ul className="space-y-3">{pending.map((entry, index) => card(entry, index === 0))}</ul> : <p className="rounded-lg bg-muted p-5 text-muted-foreground">暂无待审核投稿。</p>}
-      {(page > 1 || morePending) && <nav aria-label="待审核投稿分页" className="flex flex-wrap gap-4">
-        {page > 1 && <Link href={"/maintain?inboxPage=" + (page - 1)} className="underline">较新投稿</Link>}
-        {morePending && <Link href={"/maintain?inboxPage=" + (page + 1)} className="underline">较早投稿</Link>}
-      </nav>}
-    </section>
-    <section className="space-y-3" aria-labelledby="reviewed-heading">
-      <h2 id="reviewed-heading" className="font-heading text-xl font-semibold">最近审核记录</h2>
-      {reviewed.length ? <ul className="space-y-3">{reviewed.map((entry) => card(entry))}</ul> : <p className="text-muted-foreground">暂无审核记录。</p>}
-    </section>
-    <form action={setAutoApproval.bind(null, !autoApproval)} className="space-y-2 rounded-lg border border-border bg-surface p-4 sm:p-5">
-      <p className="font-semibold">自动批准 · {autoApproval ? "已开启" : "已关闭"}</p>
-      <p className="text-sm">开启后，符合要求的积压和新投稿会自动批准，并按邮件中的限制发布。发件人地址可能被冒用。</p>
-      {(autoApproval || scope.sender) && <InboxButton variant="secondary"
-        label={autoApproval ? "关闭自动批准" : "开启自动批准"} pendingLabel="正在保存…" />}
-    </form>
-  </>;
+  const rows = entries.map(content);
+  return <Workspace><section className={styles.inbox} aria-labelledby="inbox-heading">
+    {active && <RefreshInbox />}
+    <div className={styles.sectionHead}><h2 id="inbox-heading">投稿列表</h2>
+      {rows.length > 0 && <a href="#record-details">查看投稿详情 ↓</a>}
+    </div>
+    <div className={styles.tools}><ViewToolbar query={query} />
+      {scope.sample ? <span className={styles.sampleSwitch} title="请用维护者账号更改全站自动审批">
+        自动审批 · 样本只读</span> : <form action={setAutoApproval.bind(null, query, !automatic)}>
+        <button type="submit" role="switch" aria-label="自动审批" aria-checked={Boolean(automatic)}
+          aria-describedby={!automatic && scope.sender ? "auto-review-scope" : undefined}
+          disabled={!automatic && !scope.sender} className={styles.autoSwitch}>
+          自动审批 · {automatic ? automatic.mode === "pending-history-v1" ? "开" : "仅新稿" : "关"}
+        </button>
+        {!automatic && scope.sender && <p id="auto-review-scope" className={styles.itemLabel}>开启后也会处理历史待审</p>}
+      </form>}
+    </div>
+    {notice && <p className={styles.feedback} role="status">{notice}</p>}
+    {rows.length === 0 ? <p className={styles.empty}>{query.entry ? "暂无可查看的投稿。" : query.state === "all" ? "暂无投稿。" : "暂无" + stateLabels[query.state] + "投稿。"}</p>
+      : <ContentViews query={query} records={rows.map(({ record }) => record)} />}
+    {scope.sample && !rows.length && query.state === "all" && !query.entry && <form action={prepareSample}>
+      <Button type="submit">准备审核样本</Button>
+    </form>}
+    {!query.entry && (query.page > 1 || more) && <nav aria-label="投稿分页" className="flex gap-4">
+      {query.page > 1 && <Link className="underline" href={inboxHref({ ...query, page: query.page - 1 })}>较新投稿</Link>}
+      {more && <Link className="underline" href={inboxHref({ ...query, page: query.page + 1 })}>较早投稿</Link>}
+    </nav>}
+    {rows.length > 0 && <section id="record-details" className={styles.records} aria-label="投稿详情">
+      <div className={styles.sectionHead}><h2>投稿详情</h2><a href="#inbox-heading">返回列表 ↑</a></div>
+      {rows.map((entry) => entry.detail)}
+    </section>}
+  </section></Workspace>;
 }

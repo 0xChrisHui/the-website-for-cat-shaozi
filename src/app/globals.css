@@ -123,7 +123,7 @@ body:has(.review-workspace) {
   .photo-frame-cover { aspect-ratio: 2 / 1; max-height: 32rem; }
   .timeline-intro { padding-block: 2.5rem 3rem; }
   .timeline-day { grid-template-columns: 8rem minmax(0, 1fr); gap: 1.5rem; }
-  .timeline-items { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem; }
+  .timeline-items { grid-column: 2; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem; }
   .timeline-items > :only-child { grid-column: 1 / -1; }
 }
 

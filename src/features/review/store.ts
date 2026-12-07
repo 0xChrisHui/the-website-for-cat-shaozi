@@ -28,48 +28,41 @@ export type ReviewScope = NonNullable<Awaited<ReturnType<typeof reviewScope>>>;
 
 const scopeFilter = "source = $1 and ($2::text is null or event_id = $2)";
 
-export function readSubmissions(db: PoolClient, scope: ReviewScope) {
-  return queryRows<{ id: string; received_at: Date; pending: boolean }>(db, `
-    select s.id, s.received_at, exists (
-      select 1 from items i
-      join lateral (select id from item_versions where item_id = i.id order by version desc limit 1) v on true
-      where i.submission_id = s.id and i.withdrawn_at is null
-        and not exists (select 1 from approvals a where a.item_id = i.id and a.version_id = v.id)
-    ) as pending
-    from submissions s where ${scopeFilter}
-      and exists (select 1 from items where submission_id = s.id)
-    order by pending desc, s.received_at desc, s.id desc limit 50
-  `, [scope.source, scope.event]);
-}
-
 export const inboxPageSize = 25;
+export const inboxStates = ["all", "pending", "approved"] as const;
+export type InboxState = (typeof inboxStates)[number];
 
-export function readInboxSubmissions(db: PoolClient, scope: ReviewScope, page: number) {
-  const offset = (page - 1) * inboxPageSize;
-  return queryRows<{ id: string; received_at: Date; sender_hash: string; pending: boolean }>(db, `
+export function readInboxSubmissions(db: PoolClient, scope: ReviewScope, state: InboxState, page: number, entry?: string) {
+  return queryRows<{ id: string; received_at: Date; state: Exclude<InboxState, "all"> | "withdrawn"; original_text: string | null }>(db, `
     with inbox as (
-      select s.id, s.received_at, s.sender_hash,
-        (coalesce(intake.status in ('queued', 'running'), false)
-          or (intake.status = 'needs_attention' and not exists (select 1 from items where submission_id=s.id))
-          or exists (
-            select 1 from items i
-            join lateral (select id from item_versions where item_id=i.id order by version desc limit 1) v on true
-            where i.submission_id=s.id and i.withdrawn_at is null
-              and not exists (select 1 from approvals a where a.item_id=i.id and a.version_id=v.id)
-          )) is true as pending
+      select s.id, s.received_at, to_jsonb(s)->>'original_text' as original_text, case
+        when summary.item_count > 0 and summary.live_count = 0 then 'withdrawn'
+        when intake.status in ('queued', 'running', 'needs_attention') or summary.pending then 'pending'
+        when summary.live_count > 0 then 'approved'
+        else 'pending'
+      end as state
       from submissions s
       left join lateral (
         select status from jobs where kind='foundation.intake' and schema_version=1 and sample_run_id is null
           and payload->>'submissionId'=s.id::text order by created_at desc, id desc limit 1
-      ) intake on true
-      where s.source=$1 and (intake.status is not null or exists (select 1 from items where submission_id=s.id))
+      ) intake on $1 <> 'memorial-review-sample'
+      cross join lateral (
+        select count(*) as item_count, count(*) filter (where i.withdrawn_at is null) as live_count,
+          bool_or(i.withdrawn_at is null and (a.item_id is null or rev.id is not null or photo.id is not null)) as pending
+        from items i
+        left join lateral (select id from item_versions where item_id=i.id order by version desc limit 1) v on true
+        left join approvals a on a.item_id=i.id and a.version_id=v.id
+        left join review_metadata_revisions rev on rev.item_id=i.id and rev.version_id=v.id and rev.approved_at is null
+        left join review_photo_replacements photo on photo.item_id=i.id and photo.version_id=v.id and photo.state='pending'
+        where i.submission_id=s.id
+      ) summary
+      where s.source=$1 and ($2::text is null or s.event_id=$2)
+        and (intake.status is not null or summary.item_count > 0)
     )
-    select id, received_at, sender_hash, pending from (
-      select inbox.*, row_number() over (partition by pending order by received_at desc, id desc) as rank
-      from inbox
-    ) ranked where (pending and rank > $2 and rank <= $3) or (not pending and rank <= $4)
-    order by pending desc, received_at desc, id desc
-  `, [scope.source, offset, offset + inboxPageSize + 1, inboxPageSize]);
+    select id, received_at, state, original_text from inbox
+    where ($6::uuid is null and ($3='all' or state=$3)) or id=$6
+    order by received_at desc, id desc limit $4 offset $5
+  `, [scope.source, scope.event, state, inboxPageSize + 1, entry ? 0 : (page - 1) * inboxPageSize, entry ?? null]);
 }
 
 export async function findSubmission(db: PoolClient, scope: ReviewScope, id: string, lock = false) {

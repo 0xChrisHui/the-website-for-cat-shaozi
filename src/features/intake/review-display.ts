@@ -5,6 +5,7 @@ import { z } from "zod";
 import { readCheckedOriginal } from "@/features/foundation/originals";
 import { displayKey } from "@/features/public/media-key";
 import { fileRefSchema, stage0IntakeSource } from "@/lib/contracts/intake";
+import { matchesPrivateBlobStore } from "@/lib/adapters/blob";
 
 export const displayJobKind = "intake.review-display";
 export const displayBinding = z.strictObject({ itemId: z.uuid(), versionId: z.uuid() });
@@ -12,8 +13,7 @@ const maxSide = 1600;
 const maxBytes = 4 * 1024 * 1024;
 
 export function reviewDisplayBlob(token: string, host: string) {
-  const store = /^vercel_blob_rw_([A-Za-z0-9]{1,63})_[A-Za-z0-9_-]+$/.exec(token)?.[1];
-  if (!store || host !== store.toLowerCase() + ".private.blob.vercel-storage.com") {
+  if (!matchesPrivateBlobStore(token, host)) {
     throw new Error("Review Blob store mismatch");
   }
 
@@ -73,7 +73,7 @@ export async function prepareReviewDisplay(db: Pick<PoolClient, "query">, payloa
     join lateral (select id, file_ref from item_versions where item_id=i.id order by version desc limit 1) v on true
     join item_versions original on original.item_id=i.id and original.version=1
     where i.id=$1 and v.id=$2 and s.source=$3 and i.kind='photo' and i.withdrawn_at is null
-      and v.file_ref=original.file_ref
+      and i.exclusion='none' and v.file_ref=original.file_ref
       and not exists (select 1 from approvals where item_id=i.id and version_id=v.id)
   `, [itemId, versionId, stage0IntakeSource]);
   if (!row) throw new Error("Review original unavailable");
@@ -105,7 +105,7 @@ export async function prepareIntakeDisplays(
     select i.id as "itemId", v.id as "versionId"
     from items i join item_versions v on v.item_id=i.id and v.version=1
     where i.submission_id=$1 and i.position=any($2::int[]) and i.kind='photo'
-      and i.withdrawn_at is null
+      and i.exclusion='none' and i.withdrawn_at is null
       and not exists (select 1 from item_versions where item_id=i.id and version>1)
       and not exists (select 1 from approvals where item_id=i.id)
     order by i.position

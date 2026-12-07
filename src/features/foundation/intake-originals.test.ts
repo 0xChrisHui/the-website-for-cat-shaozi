@@ -11,6 +11,15 @@ import { bindIntakeOriginals } from "./intake-originals";
 const submissionId = "b7033240-033c-4200-9980-7cf331627111";
 const stagedKey = "stage0/test/f58c9a69-a992-442d-8716-f318855b4ff0";
 
+it("binds staged originals only to the worker's own environment", async () => {
+  const { payload, bytes } = await fixture();
+  const { db, staging } = adapters(bytes);
+  expect(bindIntakeOriginals(db, payload, "/unused", staging, "prod")).toBeNull();
+  payload.items[0]!.attachmentRef.objectKey = stagedKey.replace("/test/", "/prod/");
+  expect(bindIntakeOriginals(db, payload, "/unused", staging, "test")).toBeNull();
+  expect(bindIntakeOriginals(db, payload, "/unused", staging, "prod")).not.toBeNull();
+});
+
 async function fixture() {
   const bytes = await sharp({ create: { width: 4, height: 4, channels: 3, background: "blue" } }).png().toBuffer();
   const file: FileRef = {

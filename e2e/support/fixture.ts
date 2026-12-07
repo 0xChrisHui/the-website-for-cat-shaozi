@@ -8,10 +8,10 @@ type SameOriginResponse = {
 };
 type SameOriginApi = {
   get: (path: string) => Promise<SameOriginResponse>;
-  post: (path: string, data?: string, headers?: Record<string, string>) => Promise<SameOriginResponse>;
+  post: (path: string, data?: string) => Promise<SameOriginResponse>;
 };
 
-export const test = base.extend<{ api: SameOriginApi; pageErrors: Error[]; boundary: void; startSample: () => Promise<void> }>({
+export const test = base.extend<{ api: SameOriginApi; pageErrors: Error[]; boundary: void }>({
   boundary: [async ({ context, baseURL }, provide) => {
     if (!baseURL) throw new Error("BASE_URL missing");
     const secret = new URL(baseURL).protocol === "https:" ? process.env.VERCEL_AUTOMATION_BYPASS_SECRET : undefined;
@@ -87,16 +87,6 @@ export const test = base.extend<{ api: SameOriginApi; pageErrors: Error[]; bound
     page.on("pageerror", listener);
     try { await provide(errors); } finally { page.off("pageerror", listener); }
   }, { auto: true }],
-  startSample: async ({ api, page, baseURL }, provide) => {
-    await provide(async () => {
-      const secret = baseURL?.startsWith("https:")
-        ? process.env.VERCEL_AUTOMATION_BYPASS_SECRET : process.env.PLAYWRIGHT_SAMPLE_AUTOMATION_TOKEN;
-      if (!secret) throw new Error("Sample automation credential missing");
-      const response = await api.post("/api/debug/samples/session", undefined, { authorization: "Bearer " + secret });
-      expect(response.status(), "create isolated automation session").toBe(200);
-      await page.goto("/maintain");
-    });
-  },
   api: async ({ context, baseURL }, provide) => {
     if (!baseURL) throw new Error("BASE_URL missing");
     const secret = new URL(baseURL).protocol === "https:" ? process.env.VERCEL_AUTOMATION_BYPASS_SECRET : undefined;
@@ -105,27 +95,20 @@ export const test = base.extend<{ api: SameOriginApi; pageErrors: Error[]; bound
       if (url.origin !== baseURL) throw new Error("Use the exact BASE_URL origin");
       return url.toString();
     };
-    const call = async (method: "GET" | "POST", path: string, data?: string, extraHeaders: Record<string, string> = {}): Promise<SameOriginResponse> => {
+    const call = async (method: "GET" | "POST", path: string, data?: string): Promise<SameOriginResponse> => {
       const url = safe(path);
-      if (!secret) return context.request.fetch(url, { method, data, maxRedirects: 0, headers: { ...extraHeaders, origin: baseURL } });
+      if (!secret) return context.request.fetch(url, { method, data, maxRedirects: 0, headers: { origin: baseURL } });
       const cookies = await context.cookies(url);
       const response = await fetch(url, {
         method, body: data, redirect: "manual", signal: AbortSignal.timeout(20_000),
         headers: {
-          ...extraHeaders, origin: baseURL, "x-vercel-protection-bypass": secret,
+          origin: baseURL, "x-vercel-protection-bypass": secret,
           cookie: cookies.map(({ name, value }) => name + "=" + value).join("; "),
         },
       });
-      // Apply session cookies to the browser separately from the secret-bearing request.
-      if (method === "POST" && path === "/api/debug/samples/session" && response.ok) {
-        const cookie = response.headers.getSetCookie().find((entry) => entry.startsWith("memorial_sample="));
-        const value = cookie?.split(";")[0]?.slice("memorial_sample=".length);
-        if (!value) throw new Error("Sample session cookie missing");
-        await context.addCookies([{ name: "memorial_sample", value, url: baseURL!, httpOnly: true, secure: true, sameSite: "Lax" }]);
-      }
       return { status: () => response.status, ok: () => response.ok, json: () => response.json(), text: () => response.text() };
     };
-    await provide({ get: (path) => call("GET", path), post: (path, data, headers) => call("POST", path, data, headers) });
+    await provide({ get: (path) => call("GET", path), post: (path, data) => call("POST", path, data) });
   },
 });
 

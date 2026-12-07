@@ -12,92 +12,123 @@ import { readReviewItems } from "./review-rows";
 type Transaction = <T>(run: (db: PoolClient) => Promise<T>) => Promise<T>;
 type Options = { root: string; blob: ReturnType<typeof reviewDisplayBlob>; signal: AbortSignal };
 type Submission = { id: string; received_at: Date };
+type Setting = NonNullable<Awaited<ReturnType<typeof readAutoApproval>>>;
+const batch = 10;
 
-export function createAutoApprover(transaction: Transaction, options: Options) {
+async function pendingSubmissions(db: PoolClient, setting: Setting, cursor: string | null, exact: string | null) {
+  const cutoff = setting.mode === "new-submissions-v1" ? setting.confirmedAt : null;
+  const result = await db.query<Submission>(`
+    select s.id,s.received_at from submissions s
+    join lateral (
+      select status,created_at from jobs where kind='foundation.intake' and schema_version=1
+        and sample_run_id is null and payload->>'submissionId'=s.id::text order by created_at,id limit 1
+    ) intake on intake.status='done'
+    where s.source=$1 and s.sender_hash=$2
+      and ($3::timestamptz is null or (s.received_at>$3::timestamptz and intake.created_at>$3::timestamptz))
+      and ($4::uuid is null or s.id>$4) and ($5::uuid is null or s.id=$5)
+      and exists (
+        select 1 from items i
+        join lateral (select id,version from item_versions where item_id=i.id order by version desc limit 1) v on true
+        where i.submission_id=s.id and i.withdrawn_at is null and i.exclusion<>'ambiguous'
+          and ($3::timestamptz is null or v.version=1)
+          and not exists (select 1 from approvals a where a.item_id=i.id)
+      )
+      and ($3::timestamptz is null or not exists (
+        select 1 from items i join item_versions v on v.item_id=i.id
+        left join approvals a on a.item_id=i.id
+        left join item_version_display d on d.version_id=v.id
+        left join item_usage_rights r on r.item_id=i.id
+        where i.submission_id=s.id and (v.version<>1 or i.exclusion='ambiguous' or
+          a.item_id is not null or d.version_id is not null or r.item_id is not null)
+      ))
+    order by s.id limit $6
+  `, [stage0IntakeSource, setting.sender, cutoff, cursor, exact, batch]);
+  return result.rows;
+}
+
+async function plansFor(db: PoolClient, submission: Submission, historical: boolean) {
+  const setup = await readRealPreparation(db, submission.id, submission.received_at);
+  const items = await readReviewItems(db, submission.id, false, historical ? "history-worker" : "worker");
+  if (!setup.found || setup.status !== "done" || setup.missingPhotos(items)) return [];
+  const plans = [];
+  for (const item of items) {
+    const plan = inboxPlan(item, setup.metadata(item.position));
+    if (!plan || item.approval || item.historical_approval || item.replacement_waiting ||
+        (!historical && item.version_number !== 1)) {
+      if (historical) continue;
+      return [];
+    }
+    const requiresPhoto = item.kind === "photo" && item.exclusion === "none" && (plan.publicView || plan.privateExport);
+    const displayReady = setup.displayReady(item);
+    if (requiresPhoto && !displayReady) {
+      if (!historical) return [];
+      const displayStatus = setup.job(item.id, item.version_id)?.status;
+      if (displayStatus && displayStatus !== "done") continue;
+    }
+    plans.push({ item, plan, requiresPhoto, displayReady });
+  }
+  return plans;
+}
+
+export function createAutoApprover(transaction: Transaction, { root, blob, signal }: Options) {
   let cursor: string | null = null;
-  let version: number | null = null;
-
-  return async (db: PoolClient) => {
+  let lastSetting: number | undefined;
+  async function poll(db: PoolClient) {
     const setting = await readAutoApproval(db);
-    if (version !== (setting?.version ?? null)) cursor = null;
-    version = setting?.version ?? null;
-    if (!setting) return;
-    const { rows } = await db.query<Submission>(`
-      select s.id, s.received_at from submissions s
-      join lateral (
-        select status from jobs where kind='foundation.intake' and schema_version=1 and sample_run_id is null
-          and payload->>'submissionId'=s.id::text order by created_at desc, id desc limit 1
-      ) intake on intake.status not in ('queued','running')
-      where s.source=$1 and s.sender_hash=$2 and ($3::uuid is null or s.id>$3)
-        and exists (
-          select 1 from items i
-          join lateral (select id from item_versions where item_id=i.id order by version desc limit 1) v on true
-          where i.submission_id=s.id and i.withdrawn_at is null and i.exclusion<>'ambiguous'
-            and not exists (select 1 from approvals a where a.item_id=i.id and a.version_id=v.id)
-        )
-      order by s.id limit 10
-    `, [stage0IntakeSource, setting.sender, cursor]);
-    for (const row of rows) {
-      if (options.signal.aborted) return;
+    if (lastSetting !== setting?.version) cursor = null;
+    lastSetting = setting?.version;
+    if (!setting || signal.aborted) return;
+    const historical = setting.mode === "pending-history-v1";
+    const submissions = await pendingSubmissions(db, setting, cursor, null);
+    for (const submission of submissions) {
+      if (signal.aborted) return;
+      cursor = submission.id;
       try {
-        const ready = await prepareDisplays(db, row, options);
+        const candidates = await plansFor(db, submission, historical);
+        if (!candidates.length) continue;
+        const verifiedPhotos = new Set<string>();
+        for (const { item, requiresPhoto, displayReady } of candidates) {
+          if (!requiresPhoto) continue;
+          const key = displayKey(item.id, item.version_id);
+          try {
+            if (displayReady && await blob.read(key, signal)) {
+              verifiedPhotos.add(item.version_id);
+            } else if (historical) {
+              await prepareReviewDisplay(db, { itemId: item.id, versionId: item.version_id }, root, blob, signal);
+              if (await blob.read(key, signal)) verifiedPhotos.add(item.version_id);
+            }
+          } catch {
+            signal.throwIfAborted();
+          }
+        }
+        const verified = ({ item, requiresPhoto }: typeof candidates[number]) => !requiresPhoto || verifiedPhotos.has(item.version_id);
+        if (!candidates.some(verified) || (!historical && !candidates.every(verified))) continue;
         await transaction((client) => withExportMutation(client, null, async () => {
           const current = await readAutoApproval(client);
-          if (current?.version !== setting.version || current.sender !== setting.sender) {
-            return { value: undefined, exportChanged: false };
+          if (current?.version !== setting.version || current.sender !== setting.sender ||
+              !(await pendingSubmissions(client, current, null, submission.id)).length) return { value: undefined, exportChanged: false };
+          // The settings toggle, submission edits and approvals all hold this scope lock.
+          const currentPlans = await plansFor(client, submission, historical);
+          if (!historical && !currentPlans.every(verified)) return { value: undefined, exportChanged: false };
+          const plans = currentPlans.filter(verified);
+          for (const { item, plan } of plans) {
+            signal.throwIfAborted();
+            await writeInboxApproval(client, item, plan, false, "automatic");
           }
-          const exportChanged = await approveReadyItems(client, row, ready, options.signal);
-          return { value: undefined, exportChanged };
+          return { value: undefined, exportChanged: plans.some(({ plan }) => plan.privateExport) };
         }));
       } catch {
-        if (!options.signal.aborted) console.warn("自动审批待重试");
+        if (!signal.aborted) console.warn("自动审批待重试");
       }
-      cursor = row.id;
     }
-    if (rows.length < 10) cursor = null;
-  };
-}
-
-async function readCandidates(db: PoolClient, submission: Submission) {
-  const setup = await readRealPreparation(db, submission.id, submission.received_at);
-  if (!setup.found || setup.active) return [];
-  const items = await readReviewItems(db, submission.id);
-  return items.flatMap((item) => {
-    const plan = inboxPlan(item, setup.metadata(item.position));
-    if (!plan) return [];
-    const needsDisplay = (plan.publicView || plan.privateExport) && item.kind === "photo" && item.exclusion === "none";
-    const status = setup.job(item.id, item.version_id)?.status;
-    if (needsDisplay && status && status !== "done") return [];
-    return [{ item, plan, needsDisplay, displayReady: setup.displayReady(item) }];
-  });
-}
-
-async function prepareDisplays(db: PoolClient, submission: Submission, { root, blob, signal }: Options) {
-  const ready = new Set<string>();
-  for (const { item, needsDisplay, displayReady } of await readCandidates(db, submission)) {
-    if (!needsDisplay) continue;
-    signal.throwIfAborted();
+    if (submissions.length < batch) cursor = null;
+  }
+  return async (db: PoolClient) => {
     try {
-      const key = displayKey(item.id, item.version_id);
-      if (!displayReady || !(await blob.read(key, signal))) {
-        await prepareReviewDisplay(db, { itemId: item.id, versionId: item.version_id }, root, blob, signal);
-      }
-      ready.add(item.version_id);
+      if (!signal.aborted) await poll(db);
     } catch {
-      signal.throwIfAborted();
-      // Leave the item pending for retry without blocking the rest of the submission.
+      // This optional poll shares the intake worker. Its next tick retries the scan.
+      if (!signal.aborted) console.warn("自动审批巡检稍后重试");
     }
-  }
-  return ready;
-}
-
-async function approveReadyItems(db: PoolClient, submission: Submission, ready: Set<string>, signal: AbortSignal) {
-  let exportChanged = false;
-  for (const { item, plan, needsDisplay } of await readCandidates(db, submission)) {
-    if (needsDisplay && !ready.has(item.version_id)) continue;
-    signal.throwIfAborted();
-    await writeInboxApproval(db, item, plan, "automatic");
-    exportChanged ||= plan.privateExport;
-  }
-  return exportChanged;
+  };
 }

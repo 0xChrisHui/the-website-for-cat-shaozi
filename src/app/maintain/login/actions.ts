@@ -5,7 +5,7 @@ import { headers } from "next/headers";
 import { z } from "zod";
 import { authForRequest } from "@/lib/supabase/server";
 import { readSiteEnv } from "@/lib/env";
-import { clearSample, sameOrigin } from "@/features/foundation/samples";
+import { clearSample, sameOrigin, writeSample } from "@/features/foundation/samples";
 
 export async function login(form: FormData) {
   if (!sameOrigin(await headers())) redirect("/maintain/login?failed=1");
@@ -19,5 +19,10 @@ export async function login(form: FormData) {
     redirect("/maintain/login?failed=1");
   }
   await clearSample();
+  redirect("/maintain");
+}
+
+export async function sampleLogin() {
+  if (!sameOrigin(await headers()) || !(await writeSample())) redirect("/maintain/login?failed=1");
   redirect("/maintain");
 }

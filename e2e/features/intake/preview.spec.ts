@@ -1,10 +1,10 @@
 import { assertPage } from "../../support/assert-page";
 import { expect, test } from "../../support/fixture";
 
-test("isolated intake sample shows one draft with per-item, common and unresolved dates", async ({ context, page, pageErrors, startSample }, info) => {
+test("isolated intake sample shows one draft with per-item, common and unresolved dates", async ({ context, page, pageErrors }, info) => {
   await page.goto("/maintain/intake");
   await expect(page.getByRole("heading", { name: "维护者登录" })).toBeVisible();
-  await startSample();
+  await page.getByRole("button", { name: "样本登录" }).click();
   await expect(page.getByRole("heading", { name: "维护后台" })).toBeVisible();
   await page.goto("/maintain/intake");
   await page.getByRole("button", { name: "投递样本" }).click();

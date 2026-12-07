@@ -18,8 +18,9 @@ const siteSchema = z.object({
   APP_ORIGIN: z.url().optional(),
   SITE_COVER_ITEM_ID: z.uuid().optional(),
   TEST_CALLBACK_ORIGIN: https,
+  PROD_CALLBACK_ORIGIN: https,
+  GROK_INTAKE_TOKEN: z.string().min(32).optional(),
   SAMPLE_SESSION_SECRET: z.string().min(32).optional(),
-  VERCEL_AUTOMATION_BYPASS_SECRET: optional,
   STAGE0_INTAKE_TOKEN: z.string().min(32).optional(),
   GROK_SENDER_SHA256: z.string().regex(/^[a-f0-9]{64}$/).optional(),
   INTAKE_REQUESTS_PER_MINUTE: z.coerce.number().int().positive().default(30),
@@ -71,10 +72,7 @@ export function readSiteEnv(raw: Raw = process.env) {
   const parsed = z.enum(["development", "preview", "production"]).safeParse(raw.VERCEL_ENV);
   const environment: Environment | undefined = parsed.success ? parsed.data : undefined;
   if (environment !== "production" || ci) assertTestEnvironment(raw);
-  const values = ci ? parse(siteSchema, environment === "development" ? {
-    SAMPLE_SESSION_SECRET: raw.SAMPLE_SESSION_SECRET,
-    VERCEL_AUTOMATION_BYPASS_SECRET: raw.VERCEL_AUTOMATION_BYPASS_SECRET,
-  } : {}) : parse(siteSchema, raw);
+  const values = ci ? parse(siteSchema, environment === "development" ? { SAMPLE_SESSION_SECRET: raw.SAMPLE_SESSION_SECRET } : {}) : parse(siteSchema, raw);
   if (environment && environment !== "development" && !ci) {
     const required = ["NEXT_PUBLIC_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_ANON_KEY", "SUPABASE_PROJECT_REF", "MAINTAINER_UID", "EXPECTED_DATABASE_HOST", "DATABASE_URL"] as const;
     const missing: string[] = required.filter((key) => !values[key]);

@@ -1,0 +1,32 @@
+.public-text-link {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: .28em;
+}
+
+.public-intro {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: .75rem 2rem;
+  padding-block: 1.75rem 2rem;
+}
+
+.public-empty {
+  padding: 1.5rem;
+  border-radius: .375rem;
+  background: var(--muted);
+  color: var(--muted-foreground);
+}
+
+.photo-gallery { display: grid; gap: 2.25rem 1.5rem; }
+.photo-detail .photo-frame { max-height: 80svh; }
+
+@media (min-width: 48rem) {
+  .public-intro { padding-block: 2.5rem 3rem; }
+  .photo-gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
