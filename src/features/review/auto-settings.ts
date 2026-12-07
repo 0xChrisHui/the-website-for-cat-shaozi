@@ -4,8 +4,8 @@ import { lockExportScope } from "@/features/foundation/private-export";
 
 const key = "review.auto-approval";
 const senderHash = z.string().regex(/^[a-f0-9]{64}$/);
-const mode = "new-submissions-v1";
-const setting = z.object({ mode: z.literal(mode), sender: senderHash, confirmedAt: z.iso.datetime() });
+const mode = "pending-history-v1";
+const setting = z.object({ mode: z.enum([mode, "new-submissions-v1"]), sender: senderHash, confirmedAt: z.iso.datetime() });
 
 export async function readAutoApproval(db: PoolClient) {
   const { rows: [row] } = await db.query<{ version: number; value: unknown }>(

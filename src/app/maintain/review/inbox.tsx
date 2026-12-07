@@ -26,6 +26,8 @@ const messages: Record<string, string> = {
   blocked: "暂不能审核通过。请先处理投稿中的原件或预览问题。",
   preparing: "已请求重试，处理完成后可重新审核。",
   withdrawn: "投稿已撤下。",
+  "auto-started": "已开启自动审批，正在处理历史待审与后续来稿。",
+  "auto-stopped": "已关闭自动审批。",
 };
 
 export async function ReviewInbox({ scope, status, query }: { scope: ReviewScope; status?: string; query: InboxQuery }) {
@@ -162,9 +164,11 @@ export async function ReviewInbox({ scope, status, query }: { scope: ReviewScope
       {scope.sample ? <span className={styles.sampleSwitch} title="请用维护者账号更改全站自动审批">
         自动审批 · 样本只读</span> : <form action={setAutoApproval.bind(null, query, !automatic)}>
         <button type="submit" role="switch" aria-label="自动审批" aria-checked={Boolean(automatic)}
+          aria-describedby={!automatic && scope.sender ? "auto-review-scope" : undefined}
           disabled={!automatic && !scope.sender} className={styles.autoSwitch}>
-          自动审批 · {automatic ? "开" : "关"}
+          自动审批 · {automatic ? automatic.mode === "pending-history-v1" ? "开" : "仅新稿" : "关"}
         </button>
+        {!automatic && scope.sender && <p id="auto-review-scope" className={styles.itemLabel}>开启后也会处理历史待审</p>}
       </form>}
     </div>
     {notice && <p className={styles.feedback} role="status">{notice}</p>}

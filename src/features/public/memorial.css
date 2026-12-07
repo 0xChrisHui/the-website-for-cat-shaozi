@@ -1,69 +1,9 @@
-body:has(.public-page) {
-  --background: #faf8f3;
-  --foreground: #29241e;
-  --primary: #5e4030;
-  --primary-foreground: #fffaf4;
-  --muted: #eee8df;
-  --muted-foreground: #655a50;
-  --border: #c9bbad;
-  --accent: #e6dacf;
-  --focus: #8a4b31;
-  --public-heading-family: "Noto Serif CJK SC", "Songti SC", "SimSun", serif;
-  --public-width: 70rem;
-}
-
-body:has(.public-page) > nav {
-  max-width: var(--public-width);
-  padding-block: .25rem;
-}
-
-body:has(.public-page) > nav a,
-.public-text-link,
-.public-primary-link {
+.public-text-link {
   display: inline-flex;
   min-height: 2.75rem;
   align-items: center;
-  gap: .5rem;
-}
-
-main:has(> .public-page) {
-  max-width: var(--public-width);
-  padding-block: 1.25rem;
-}
-
-body:has(.public-page) a:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 4px;
-}
-
-.public-title {
-  font-family: var(--public-heading-family);
-  font-size: clamp(2.5rem, 6.4vw, 5rem);
-  font-weight: 700;
-  line-height: 1.17;
-  letter-spacing: .04em;
-}
-
-.photo-home-intro {
-  display: grid;
-  justify-items: center;
-  text-align: center;
-  gap: 1.25rem;
-  padding-block: clamp(2.5rem, 6vw, 4.75rem) clamp(1.75rem, 4vw, 2.5rem);
-}
-
-.public-primary-link {
-  border-radius: 999px;
-  padding: .625rem 1.5rem;
-  background: var(--primary);
-  color: var(--primary-foreground);
-  font-weight: 500;
-}
-
-.public-text-link {
   color: var(--primary);
   text-decoration: underline;
-  text-decoration-thickness: 1px;
   text-underline-offset: .28em;
 }
 
@@ -83,46 +23,10 @@ body:has(.public-page) a:focus-visible {
   color: var(--muted-foreground);
 }
 
-.photo-frame {
-  display: grid;
-  place-items: center;
-  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
-  overflow: hidden;
-  aspect-ratio: 4 / 3;
-  border-radius: .375rem;
-  background: var(--muted);
-  color: var(--muted-foreground);
-}
-
-.photo-frame > img { width: 100%; height: 100%; min-height: 0; }
-.photo-gallery, .timeline-day, .timeline-items { display: grid; gap: 1rem; }
-.photo-gallery { row-gap: 2.25rem; }
-.timeline-diary { grid-column: 1 / -1; max-width: 42rem; }
+.photo-gallery { display: grid; gap: 2.25rem 1.5rem; }
 .photo-detail .photo-frame { max-height: 80svh; }
 
 @media (min-width: 48rem) {
-  main:has(> .public-page), body:has(.public-page) > nav { padding-inline: 2rem; }
-  .photo-frame-cover { aspect-ratio: 2 / 1; max-height: 32rem; }
   .public-intro { padding-block: 2.5rem 3rem; }
-  .timeline-day { grid-template-columns: 8rem minmax(0, 1fr); gap: 1.5rem; }
-  .timeline-items, .photo-gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2.5rem 1.5rem; }
-  .timeline-items { grid-column: 2; }
-  .timeline-items > :only-child { grid-column: 1 / -1; }
-}
-
-@media (prefers-color-scheme: dark) {
-  body:has(.public-page) {
-    --background: #211e1a;
-    --foreground: #f1eae0;
-    --primary: #e5c2a8;
-    --primary-foreground: #2b201b;
-    --muted: #302b26;
-    --muted-foreground: #c7b9a9;
-    --border: #5e5248;
-    --focus: #f3be98;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  html:has(.public-page) { scroll-behavior: auto; }
+  .photo-gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
