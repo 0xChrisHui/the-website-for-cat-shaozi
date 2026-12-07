@@ -27,7 +27,10 @@ try {
       seed: readFileSync("supabase/seed.sql", "utf8"), expected: readFileSync("src/lib/database.types.ts", "utf8"),
     });
   } else {
-    const sequence = git("rev-list", "--first-parent", base).split("\n").reverse();
+    // Main combines modules in a single release merge. Replay their original batches when its schema matches integration.
+    const integratedBase = git("merge-base", base, "origin/integration");
+    const historyBase = changes(integratedBase, base).length === 0 ? integratedBase : base;
+    const sequence = git("rev-list", "--first-parent", historyBase).split("\n").reverse();
     const releases = [];
     let previous;
     for (const sha of sequence) {
