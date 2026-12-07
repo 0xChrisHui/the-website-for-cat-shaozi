@@ -23,16 +23,21 @@ if (process.env.BASE_URL) {
     await page.getByRole("group", { name: /合成授权照片/ }).getByRole("checkbox").check();
     await page.getByRole("group", { name: /合成日记/ }).getByRole("checkbox").check();
     await expect(page.getByRole("group", { name: /合成私有照片/ }).getByRole("checkbox")).toHaveCount(0);
-    await page.getByRole("group", { name: /合成日记/ }).locator('input[name="item"]').evaluate((field: HTMLInputElement) => {
+    const diaryVersion = page.getByRole("group", { name: /合成日记/ }).locator('input[name="item"]');
+    const originalVersion = await diaryVersion.inputValue();
+    await diaryVersion.evaluate((field: HTMLInputElement) => {
       field.value = field.value.split("/")[0] + "/00000000-0000-4000-8000-000000000001";
     });
     await page.getByRole("button", { name: "确认审核" }).click();
+    await expect(page).toHaveURL((url) => url.searchParams.get("status") === "conflict", { timeout: 30_000 });
     await expect(page.getByRole("status")).toContainText("审核未保存");
     await expect(page.getByRole("link", { name: "打开公开样本" })).toHaveCount(0);
-    await page.reload();
+    await page.goto(detail);
+    await expect(diaryVersion).toHaveValue(originalVersion);
     await page.getByRole("group", { name: /合成授权照片/ }).getByRole("checkbox").check();
     await page.getByRole("group", { name: /合成日记/ }).getByRole("checkbox").check();
     await page.getByRole("button", { name: "确认审核" }).click();
+    await expect(page).toHaveURL((url) => url.searchParams.get("status") === "confirmed", { timeout: 30_000 });
     await expect(page.getByRole("status")).toHaveText("审核已确认。");
     const ticket = await page.getByRole("link", { name: "打开公开样本" }).getAttribute("href");
     expect(ticket).toBeTruthy();
