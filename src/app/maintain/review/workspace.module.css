@@ -1,11 +1,9 @@
 .workspace {
-  --primary: #0958d9; --primary-foreground: #fff; --border: #d6dfea;
-  --background: #fff; --ink: #182233; --muted-ink: #49566a;
+  --ink: var(--foreground); --muted-ink: var(--muted-foreground);
   color: var(--ink); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
   display: grid; gap: 1.5rem; padding-block: 1.5rem 4rem;
 }
-:global(body):has(.workspace) { background: #f4f6f9; }
-:global(main):has(.workspace), :global(body):has(.workspace) > nav {
+:global(main.site-main):has(> .workspace) {
   width: 100%; max-width: 90rem; padding-inline: clamp(1rem, 3vw, 3rem);
 }
 .workspace :where(button, a, input, textarea):focus-visible { outline: 3px solid #0958d9; outline-offset: 2px; }

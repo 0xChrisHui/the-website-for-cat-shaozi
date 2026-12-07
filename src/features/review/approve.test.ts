@@ -442,6 +442,34 @@ describe("opt-in automatic approval", () => {
     expect(transaction).not.toHaveBeenCalled();
   });
 
+  it("scans older drafts after opting into historical approval, even if their title and date were edited", async () => {
+    workerQueries(true, { ...diary, title: "已补标题", local_date: "2024-04-12" });
+    const original = mocks.query.getMockImplementation()!;
+    const history = { ...active, value: { ...active.value, mode: "pending-history-v1" } };
+    mocks.query.mockImplementation(async (sql: string, parameters?: unknown[]) => {
+      if (sql.includes("from site_settings")) return { rows: [history] };
+      if (sql.includes("select s.id,s.received_at") && parameters?.[2] !== null) return { rows: [] };
+      return original(sql, parameters);
+    });
+    await run(vi.fn((cb) => cb({ query: mocks.query })));
+    expect(mocks.query).toHaveBeenCalledWith(expect.stringContaining("insert into approvals"),
+      [secondId, secondVersion, true, true, "automatic"]);
+  });
+
+  it("leaves a staged replacement for manual review while approving an unaffected attachment", async () => {
+    const transaction = workerQueries(false, diary);
+    const original = mocks.query.getMockImplementation()!;
+    const history = { ...active, value: { ...active.value, mode: "pending-history-v1" } };
+    mocks.query.mockImplementation(async (sql: string, parameters?: unknown[]) => {
+      if (sql.includes("from site_settings")) return { rows: [history] };
+      return original(sql, parameters);
+    });
+    mocks.queryRows.mockResolvedValue([diary, { ...firstPhoto, replacement_waiting: true }]);
+    await run(transaction);
+    expect(mocks.query.mock.calls.filter(([sql]) => sql.includes("insert into approvals")).map(([, params]) => params))
+      .toEqual([[secondId, secondVersion, true, true, "automatic"]]);
+  });
+
   it("rechecks opt-in under the website's scope lock and retains a disabled submission for manual review", async () => {
     await run(workerQueries(false, diary));
     const sql = mocks.query.mock.calls.map(([statement]) => statement);

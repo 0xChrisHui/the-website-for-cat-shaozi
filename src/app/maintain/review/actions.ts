@@ -138,7 +138,7 @@ export async function setAutoApproval(query: InboxQuery, enabled: boolean) {
   const scope = await reviewScope();
   if (!scope?.ready || scope.sample || typeof enabled !== "boolean" || (enabled && !scope.sender)) notFound();
   await withWebsiteDb((db) => changeAutoApproval(db, enabled, scope.sender ?? ""));
-  redirect(inboxHref(query));
+  redirect(inboxHref(query, enabled ? "auto-started" : "auto-stopped"));
 }
 
 export async function confirmInbox(query: InboxQuery, submissionId: string, binding: InboxBinding[]) {

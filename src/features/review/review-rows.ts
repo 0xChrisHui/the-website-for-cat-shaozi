@@ -22,9 +22,10 @@ export type ReviewItem = Pick<BusinessRow<"items">, "id" | "kind" | "position" |
   approved_revision_id: string | null;
   pending_replacement_id?: string | null;
   approved_replacement_id?: string | null;
+  replacement_waiting?: boolean;
 };
 
-export async function readReviewItems(db: PoolClient, id: string, lock = false, actor: "web" | "worker" = "web") {
+export async function readReviewItems(db: PoolClient, id: string, lock = false, actor: "web" | "worker" | "history-worker" = "web") {
   if (lock) {
     // Parent locks block concurrent FK inserts while the current versions are selected.
     await db.query("select id from items where submission_id = $1 order by id for update", [id]);
@@ -57,7 +58,8 @@ export async function readReviewItems(db: PoolClient, id: string, lock = false, 
             order by approved_at desc,id desc limit 1) as approved_replacement_id,
            case when rev.approved_at is null then jsonb_build_object('tags',v.tags) || rev.metadata || jsonb_build_object('id',rev.id) end as pending_revision,
            case when rev.approved_at is not null then rev.id end as approved_revision_id`
-           : "null as pending_revision, null as approved_revision_id"},
+           : `null as pending_revision, null as approved_revision_id${actor === "history-worker" ? `,
+           exists (select 1 from review_photo_replacements where version_id=v.id and state in ('staged','pending')) as replacement_waiting` : ""}`},
            case when a.item_id is not null then
              to_jsonb(a) || jsonb_build_object('approved_at', to_char(a.approved_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'))
            end as approval
