@@ -30,7 +30,7 @@ describe("the Buding story", () => {
       ...photo, currentVersionId: photo.originalVersion, kind: "photo" as const,
       localDate: null, publicMediaRef: media, hasReplacement: false,
     };
-    const poster = Buffer.from("RIFF0000WEBP").toString("base64");
+    const poster = "UklGRjIAAABXRUJQVlA4ICYAAACQAQCdASoCAAIAAUAmJZACdLoAA5gA/u52f13i0o1/DlT6dtgAAA==";
     const template = '<!-- STORY_COVER_PRELOAD --><img <!-- STORY_COVER_SOURCE -->><!-- STORY_COVER_POSTER -->';
     const original = renderStory(template, [cover], poster);
     expect(original).toContain('<link rel="preload" as="image" fetchpriority="high" href="' + media + '">');
@@ -51,6 +51,7 @@ describe("the Buding story", () => {
     expect(renderStory(template, [fallback], poster)).not.toContain("data:image");
     expect(renderStory(template, [], poster)).toBe("<img >");
     expect(renderStory(template, [cover], '<script>')).not.toContain("data:image");
+    expect(renderStory(template, [cover], poster.slice(0, -8))).not.toContain("data:image");
   });
 
   it("rejects texture paths outside the approved artwork catalog", () => {

@@ -30,8 +30,9 @@ function excerpt(paragraphs: string[]) {
 
 function coverPoster(base64: string | undefined) {
   if (!base64 || base64.length > 28_000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(base64)) return "";
-  const header = Buffer.from(base64.slice(0, 16), "base64");
-  if (header.toString("ascii", 0, 4) !== "RIFF" || header.toString("ascii", 8, 12) !== "WEBP") return "";
+  const bytes = Buffer.from(base64, "base64");
+  if (bytes.length < 20 || bytes.toString("ascii", 0, 4) !== "RIFF" ||
+      bytes.toString("ascii", 8, 12) !== "WEBP" || bytes.readUInt32LE(4) + 8 !== bytes.length) return "";
   return '<img class="opening-poster" alt="" src="data:image/webp;base64,' + base64 + '">';
 }
 
