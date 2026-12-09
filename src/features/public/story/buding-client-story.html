@@ -1,0 +1,4371 @@
+<!doctype html>
+<html lang="zh-CN" data-pointer="ring" data-writing>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#e4e9e2">
+  <title>布丁的前两年</title>
+  <script>
+    if (/^#\/album(?:[/?]|$)/.test(location.hash) || /^\/r\/[a-f0-9]{40}\/album(?:\/|$)/.test(location.pathname)) {
+      document.documentElement.dataset.albumEntry='';
+    }
+  </script>
+  <style>
+    :root {
+      color-scheme: light;
+      --serif: "Noto Serif CJK SC", "Songti SC", "STSong", SimSun, serif;
+      --sans: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+      --paper: #e6eae1;
+      --ink: #263931;
+      --quiet: #4c6056;
+      font-family: var(--sans);
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; background: var(--paper); color: var(--ink); }
+    button { font: inherit; color: inherit; }
+    a { color: inherit; }
+    button, a { -webkit-tap-highlight-color: transparent; }
+    button:focus-visible, a:focus-visible { outline: 2px solid currentColor; outline-offset: 5px; }
+    ::selection { color: #fffaf0; background: #566c5b; }
+    .movie { min-height: 100vh; }
+    .movie.is-animated { height: 700vh; height: 700svh; }
+    @media (hover: hover) and (pointer: fine) {
+      .movie.is-animated { height: 900vh; height: 900svh; }
+    }
+    .stage {
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      height: 100svh;
+      overflow: hidden;
+      isolation: isolate;
+      background: var(--paper);
+      color: var(--ink);
+      --gutter: clamp(26px, 5.7vw, 104px);
+      --copy-gutter: clamp(36px, 9.7vw, 170px);
+
+
+
+
+    }
+    .stage canvas, .fallback { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+    .stage::after {
+      content: "";
+      position: absolute;
+      inset: auto 0 0;
+      height: 13%;
+      background: linear-gradient(transparent, var(--paper));
+      opacity: .73;
+      pointer-events: none;
+    }
+    .stage.webgl::after { display: none; }
+    .fallback { overflow: hidden; }
+    .stage.webgl .fallback { visibility: hidden; }
+    .fallback img {
+      position: absolute;
+      object-fit: cover;
+      mask-image: radial-gradient(ellipse at 53% 53%, #000 42%, #000c 59%, transparent 78%);
+    }
+    .stage-header {
+      position: absolute;
+      z-index: 2;
+      inset: clamp(21px, 4.6vh, 48px) var(--gutter) auto;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 15px;
+    }
+    .logo, .utility, .primary, .step, .paper-action, .chapter-link, .close {
+      appearance: none;
+      border: 0;
+      background: transparent;
+      padding: 0;
+      cursor: pointer;
+    }
+    .logo { display:inline-flex; align-items:center; min-height: 44px; font-family: var(--serif); font-size: 1.16rem; letter-spacing: .23em; }
+    .tools { display: flex; gap: 9px; }
+    .utility {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 42px;
+      padding-inline: 14px;
+      gap: 8px;
+      border: 1px solid currentColor;
+      border-color: color-mix(in srgb, currentColor 34%, transparent);
+      background: color-mix(in srgb, var(--paper) 77%, transparent);
+      border-radius: 50px;
+      font-size: .875rem;
+    }
+    .utility:hover, .utility[aria-pressed="true"] { background: color-mix(in srgb, var(--ink) 13%, var(--paper)); }
+    .sound-bars { display: inline-flex; gap: 2px; height: 13px; align-items: center; }
+    .sound-bars i { display: block; height: 5px; width: 2px; background: currentColor; border-radius: 2px; }
+    .sound-bars i:nth-child(2) { height: 10px; }
+    .sound-bars i:nth-child(3) { height: 7px; }
+    [aria-pressed="true"] .sound-bars i { animation: tremble .9s ease-in-out alternate infinite; }
+    [aria-pressed="true"] .sound-bars i:nth-child(2) { animation-delay: -.35s; }
+    [aria-pressed="true"] .sound-bars i:nth-child(3) { animation-delay: -.7s; }
+    @keyframes tremble { to { transform: scaleY(.45); } }
+    .scene-date { margin: 0 0 17px; color: var(--quiet); font-size: .875rem; letter-spacing: .1em; line-height: 1.55; }
+    h1, h2, .chapter-title { font-family: var(--serif); font-weight: 500; }
+    .stage-controls {
+      position: absolute;
+      z-index: 2;
+      inset: auto var(--gutter) clamp(22px, 4.5vh, 48px);
+      display: grid;
+      grid-template-columns: 1fr minmax(120px, 34%) 1fr;
+      align-items: center;
+      gap: 15px;
+    }
+    .primary, .step, .paper-action {
+      min-height: 44px;
+      width: fit-content;
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-size: .875rem;
+      letter-spacing: .025em;
+      white-space: nowrap;
+    }
+    .primary:hover, .step:hover, .logo:hover, .paper-action:hover { text-decoration: underline; text-underline-offset: 6px; }
+    .step { position: relative; }
+    .step::after { content: ""; position: absolute; bottom: 7px; left: 0; right: 0; height: 1px; background: currentColor; transform: scaleX(0); transform-origin: left; }
+    .previous::after { transform-origin: right; }
+    .step:hover, .step:focus-visible { text-decoration: none; }
+    .step:hover::after, .step:focus-visible::after { transform: scaleX(1); }
+    @media (prefers-reduced-motion: no-preference) { .step::after { transition: transform 180ms ease-out; } }
+    .primary-mark { display: inline-block; width: 13px; height: 1px; background: currentColor; }
+    .stage[data-cover] .primary-mark { width: 1px; height: 19px; }
+    .steps { display: flex; justify-content: flex-end; gap: clamp(10px, 2.2vw, 31px); }
+    .position { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center; color: var(--quiet); }
+    .progress-track { display: block; height: 1px; background: color-mix(in srgb, var(--quiet) 40%, var(--paper)); }
+    .progress-fill { display: block; height: 100%; background: var(--ink); transform: scaleX(var(--progress-ratio, 0)); transform-origin: left; will-change: transform; }
+    .position output { font-size: .8125rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .paper-action { border-bottom: 1px solid #6f8679; }
+    dialog {
+      color: #253b31;
+      background: #f3f1e8;
+      border: 0;
+      padding: 0;
+      box-shadow: 0 13px 65px #18282045;
+      max-width: none;
+      max-height: min(92vh, 900px);
+      max-height: min(92svh, 900px);
+      overscroll-behavior: contain;
+    }
+    dialog::backdrop { background: #16282164; backdrop-filter: blur(7px); }
+    .diary-dialog { width: min(91vw, 715px); }
+    .index-dialog { width: min(91vw, 600px); }
+    .dialog-inner { padding: clamp(23px, 6vw, 64px); }
+    .dialog-head { display: flex; justify-content: space-between; gap: 12px; align-items: center; margin-bottom: 16px; }
+    .dialog-head h2 { margin: 0; font-size: clamp(2rem, 5vw, 3.3rem); line-height: 1.18; }
+    .close { flex: none; min-height: 44px; min-width: 46px; text-align: right; font-size: .875rem; text-decoration: underline; text-underline-offset: 6px; }
+    .index-dialog ol { list-style: none; padding: 0; margin: 4px 0 0; }
+    .chapter-link {
+      display: grid;
+      grid-template-columns: 70px 1fr auto;
+      width: 100%;
+      min-height: 66px;
+      gap: 14px;
+      align-items: center;
+      border-top: 1px solid #435c4c2d;
+      text-align: left;
+      padding: 8px 0;
+    }
+    .chapter-link[aria-current="true"], .chapter-link:hover { background: #e4e9df; }
+    .chapter-link img { display: block; width: 70px; height: 46px; object-fit: cover; }
+    .chapter-title { font-size: 1.16rem; }
+    .chapter-age { color: #526459; font-size: .85rem; }
+    .diary-photo { display: block; width: 100%; height: auto; margin: 16px 0 22px; }
+    .diary-text p { font-size: 1.02rem; line-height: 1.95; letter-spacing: .025em; margin: 0 0 1.1em; }
+    .diary-nav { display: flex; justify-content: space-between; gap: 15px; margin-top: 20px; }
+    .diary-nav button:disabled { visibility: hidden; }
+    .plain {
+      display: block;
+      max-width: 52rem;
+      padding: 60px 24px;
+      margin: 0 auto;
+      line-height: 1.9;
+    }
+    .plain article { border-top: 1px solid #53665840; padding: 16px 0 27px; }
+    .plain img { width: 100%; height: auto; }
+    .plain h2 { margin: .3em 0; font-size: clamp(1.9rem, 5.5vw, 3.15rem); }
+    @media (max-width: 680px), (max-width: 950px) and (max-height: 590px) {
+      .stage { --gutter: 22px; --copy-gutter: clamp(23px, 8vw, 54px); }
+      .stage-header { top: 18px; }
+      .scene-date { margin-bottom: 7px; font-size: .8125rem; }
+      .stage-controls { grid-template-columns: auto minmax(52px, 1fr) auto; gap: 12px; bottom: 17px; }
+      .position { gap: 7px; }
+      .previous { display: none; }
+      .primary { gap: 7px; }
+      .chapter-link { grid-template-columns: 52px 1fr auto; gap: 10px; }
+      .chapter-link img { width: 52px; height: 38px; }
+      .chapter-title { font-size: 1.025rem; }
+    }
+    @media (orientation: landscape) and (max-height: 590px) {
+      .stage-header { top: 9px; }
+      .stage-controls { bottom: 9px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      [aria-pressed="true"] .sound-bars i { animation: none; }
+    }
+html[data-pointer="ring"]{--mouse:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2232%22%20height%3D%2232%22%20viewBox%3D%220%200%2032%2032%22%3E%3Cg%20stroke%3D%22%23fff9e9%22%20fill%3D%22none%22%20stroke-width%3D%223.4%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Ccircle%20cx%3D%2216%22%20cy%3D%2216%22%20r%3D%229%22%2F%3E%3Ccircle%20cx%3D%2216%22%20cy%3D%2216%22%20r%3D%220.9%22%2F%3E%3C%2Fg%3E%3Cg%20stroke%3D%22%23413d35%22%20fill%3D%22none%22%20stroke-width%3D%221.45%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Ccircle%20cx%3D%2216%22%20cy%3D%2216%22%20r%3D%229%22%2F%3E%3Ccircle%20cx%3D%2216%22%20cy%3D%2216%22%20r%3D%220.9%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E") 16 16,auto;--button-mouse:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2232%22%20height%3D%2232%22%20viewBox%3D%220%200%2032%2032%22%3E%3Cg%20stroke%3D%22%23fff9e9%22%20fill%3D%22none%22%20stroke-width%3D%223.4%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Ccircle%20cx%3D%2216%22%20cy%3D%2216%22%20r%3D%229%22%2F%3E%3Ccircle%20cx%3D%2216%22%20cy%3D%2216%22%20r%3D%220.9%22%2F%3E%3C%2Fg%3E%3Cg%20stroke%3D%22%23413d35%22%20fill%3D%22none%22%20stroke-width%3D%221.45%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Ccircle%20cx%3D%2216%22%20cy%3D%2216%22%20r%3D%229%22%2F%3E%3Ccircle%20cx%3D%2216%22%20cy%3D%2216%22%20r%3D%220.9%22%2F%3E%3C%2Fg%3E%3Ccircle%20cx%3D%2216%22%20cy%3D%2216%22%20r%3D%222.5%22%20fill%3D%22%23865f42%22%20stroke%3D%22%23fff9e9%22%20stroke-width%3D%22.8%22%2F%3E%3C%2Fsvg%3E") 16 16,pointer;}
+
+@media (any-hover:hover) and (any-pointer:fine) and (forced-colors:none) {
+ html[data-pointer],html[data-pointer] body,html[data-pointer] dialog,html[data-pointer] ::backdrop{cursor:var(--mouse);}
+ html[data-pointer] :is(button,a,[role=button]):not(:disabled),html[data-pointer] :is(button,a,[role=button]) *{cursor:var(--button-mouse);}
+}
+.album-info,.album-controls{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.pointer-fx{position:fixed;left:0;top:0;width:0;height:0;z-index:2147483647;pointer-events:none}
+.pointer-fx i{position:absolute;top:0;left:0;will-change:transform;pointer-events:none;border-radius:50%;border:1px solid #4c483b;box-shadow:0 0 0 1px #fff9edba;}
+.pointer-fx i[hidden]{display:none;}
+.photo-album{width:min(92vw,820px)}.photo-album .dialog-inner{padding:clamp(16px,3vw,32px)}.album-img{display:block;width:100%;height:auto;max-height:59svh;object-fit:contain}.album-info{font-size:12px;color:#515e52;margin:12px 0}.album-controls{border-top:1px solid #c9c8bb;padding-top:8px}.photo-album button:disabled{opacity:.4}
+@media(max-width:680px){.stage .tools{gap:4px}.stage .utility{padding-inline:9px}}
+@media(prefers-reduced-motion:reduce),(forced-colors:active){.pointer-fx{display:none}}
+
+  </style>
+
+<style>html[data-pointer="yarn"],html[data-pointer="paws"],html[data-pointer="fringe"],html[data-pointer="aster"],html[data-pointer="seed"]{--mouse:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2232%22%20height%3D%2232%22%20viewBox%3D%220%200%2032%2032%22%3E%3Cg%20stroke%3D%22%23fff9e9%22%20fill%3D%22none%22%20stroke-width%3D%223.4%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Ccircle%20cx%3D%2216%22%20cy%3D%2216%22%20r%3D%229%22%2F%3E%3Ccircle%20cx%3D%2216%22%20cy%3D%2216%22%20r%3D%220.9%22%2F%3E%3C%2Fg%3E%3Cg%20stroke%3D%22%23413d35%22%20fill%3D%22none%22%20stroke-width%3D%221.45%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Ccircle%20cx%3D%2216%22%20cy%3D%2216%22%20r%3D%229%22%2F%3E%3Ccircle%20cx%3D%2216%22%20cy%3D%2216%22%20r%3D%220.9%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E") 16 16,auto;--button-mouse:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2232%22%20height%3D%2232%22%20viewBox%3D%220%200%2032%2032%22%3E%3Cg%20stroke%3D%22%23fff9e9%22%20fill%3D%22none%22%20stroke-width%3D%223.4%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Ccircle%20cx%3D%2216%22%20cy%3D%2216%22%20r%3D%229%22%2F%3E%3Ccircle%20cx%3D%2216%22%20cy%3D%2216%22%20r%3D%220.9%22%2F%3E%3C%2Fg%3E%3Cg%20stroke%3D%22%23413d35%22%20fill%3D%22none%22%20stroke-width%3D%221.45%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Ccircle%20cx%3D%2216%22%20cy%3D%2216%22%20r%3D%229%22%2F%3E%3Ccircle%20cx%3D%2216%22%20cy%3D%2216%22%20r%3D%220.9%22%2F%3E%3C%2Fg%3E%3Ccircle%20cx%3D%2216%22%20cy%3D%2216%22%20r%3D%222.5%22%20fill%3D%22%23865f42%22%20stroke%3D%22%23fff9e9%22%20stroke-width%3D%22.8%22%2F%3E%3C%2Fsvg%3E") 16 16,pointer;}
+
+.album-sheet,.album-colophon,.plain article,.diary-dialog .dialog-inner{position:relative}
+.album-sheet{width:min(100%,calc(59svh * 760 / 504));margin-inline:auto}.album-sheet .album-img{display:block;margin:0;width:100%;height:auto;max-height:none}
+.margin-layer{position:absolute;inset:0;pointer-events:none;z-index:2}
+.stage-header,.stage-controls{z-index:4}
+.margin-layer { pointer-events:none; }
+.margin-word,.note-draft {
+  position:absolute;
+  transform:translate(var(--note-x), var(--note-y));
+  width:max-content;
+  max-width:min(23em,var(--note-space));
+  margin:0;
+  padding:0;
+  border:0;
+  border-radius:0;
+  background:transparent;
+  font:500 clamp(16px,1.22vw,20px)/1.5 var(--serif);
+  white-space:pre-wrap;
+  overflow-wrap:anywhere;
+  color:var(--note-ink,#263a30);
+  --note-halo:rgba(255,249,226,.91);
+  text-shadow:0 1px 2px var(--note-halo),0 -1px 1px var(--note-halo),1px 0 1px var(--note-halo),-1px 0 1px var(--note-halo);
+}
+.margin-word[data-light-ink],.note-draft[data-light-ink] { --note-ink:#fff9e8;--note-halo:rgba(26,30,24,.9); }
+.margin-word { pointer-events:none; }
+.note-draft { display:block;min-width:3px;min-height:1.5em;z-index:1; }
+.note-sizer { display:block;min-height:1.5em;min-width:3px;padding-inline-end:2px;visibility:hidden;pointer-events:none; }
+.note-draft textarea {
+  box-sizing:border-box;position:absolute;inset:0;width:100%;height:100%;min-height:0;
+  margin:0;padding:0;border:0;border-radius:0;outline:0;box-shadow:none;resize:none;overflow:hidden;
+  appearance:none;background:transparent;color:inherit;font:inherit;letter-spacing:inherit;text-align:inherit;text-shadow:inherit;
+  caret-color:currentColor;pointer-events:auto;white-space:pre-wrap;overflow-wrap:anywhere;touch-action:manipulation;
+}
+.note-draft[data-empty] textarea { caret-color:transparent; }
+.note-draft[data-empty]::after {
+  content:"";position:absolute;top:.24em;left:0;width:2px;height:1.04em;
+  border-radius:1px;background:#fffbee;box-shadow:0 0 0 1px #27342ec9;
+  pointer-events:none;animation:note-blink 1.1s step-end infinite;
+}
+.note-draft[data-empty][data-leftward]::after { left:auto;right:0; }
+@keyframes note-blink { 0%,56%,100% {opacity:1} 57%,99% {opacity:0} }
+@media(prefers-reduced-motion:reduce) { .note-draft[data-empty]::after {animation:none} }
+@media(forced-colors:active) {
+  .note-draft[data-empty] textarea {caret-color:CanvasText}
+  .note-draft[data-empty]::after {display:none}
+  .margin-word,.note-draft {color:CanvasText;background:Canvas;text-shadow:none}
+}
+@media(any-hover:hover) and (any-pointer:fine) and (forced-colors:none) {
+  html[data-pointer="ring"] :is(.touch-zone,.touch-dot,.note-draft textarea) { cursor:var(--mouse); }
+}
+#note-help { position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap; }
+body:has(.note-draft) .touch-dot .cue { visibility:hidden;opacity:0; }
+.write-guidance { display:block;margin-top:.75rem;color:var(--muted);font:400 12px/1.5 var(--sans); }
+.photo-album .touch-dot { z-index:3; }
+.note-message{position:fixed;z-index:8;bottom:14%;left:50%;transform:translateX(-50%);width:max-content;max-width:88vw;color:#fffaf0;background:#34483e;padding:8px 13px;border-radius:5px;font-size:13px;pointer-events:none}.note-message:empty{display:none}
+.invite-tools{position:absolute;right:var(--gutter);top:calc(clamp(21px,4.6vh,48px) + 50px);z-index:4}
+@media(max-width:680px){.stage-header{gap:5px;inset-inline:12px}.stage .utility{font-size:12px;padding-inline:7px}.stage .tools{gap:3px}.stage .logo{letter-spacing:.08em}.album-controls,.diary-nav{flex-wrap:wrap}}
+
+</style>
+<style>
+.photo-album .album-sheet{isolation:isolate}.photo-album .touch-layer,.photo-album .touch-zone{position:absolute;inset:0;width:100%;height:100%}.touch-layer{pointer-events:none;z-index:1}.touch-zone{touch-action:none;cursor:grab;z-index:1}.touch-held .touch-zone{cursor:grabbing}.touch-dot{position:absolute;z-index:2;width:44px;height:44px;transform:translate(-50%,-50%);border:0;background:none;padding:0;display:grid;place-items:center;touch-action:none;cursor:grab}.touch-dot::before,.touch-dot::after{content:'';grid-area:1/1;border-radius:50%}.touch-dot::before{width:22px;height:22px;box-sizing:border-box;border:1.5px solid #fff8e8;background:#30291d73;box-shadow:0 0 0 1px #37281980}.touch-dot::after{width:4px;height:4px;background:#fff8e8}.touch-held .touch-dot{opacity:0}.touch-tools{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:8px;color:#414b40;font-size:13px}.touch-tools .touch-hint{margin-right:auto}.touch-tools button{font-size:13px}.photo-strip{display:flex;gap:5px;overflow-x:auto;scrollbar-width:thin;padding:7px 1px}.photo-strip button{flex:0 0 47px;border:2px solid transparent;border-radius:2px;background:transparent;padding:0;cursor:pointer}.photo-strip button[aria-current=true]{border-color:#795834}.photo-strip img{display:block;width:100%;height:30px;object-fit:cover}.photo-album [hidden]{display:none!important}
+@media(max-width:720px){.stage-header .tools{gap:4px;flex-wrap:wrap;justify-content:flex-end}.stage-header .tools .utility{min-height:33px;padding-inline:7px}.photo-album .album-sheet{width:min(100%,calc(51svh * 760 / 504))}.photo-strip button{flex-basis:40px}.touch-tools{gap:7px}}
+
+.touch-inline{position:absolute;z-index:1;pointer-events:none}.touch-inline .touch-layer,.touch-inline .touch-zone{position:absolute;inset:0;width:100%;height:100%}.touch-inline .touch-zone,.touch-inline .touch-dot{pointer-events:auto}.touch-inline[hidden],.touch-inline [hidden]{display:none!important}.touch-inline .touch-layer{opacity:var(--photo-weight,.92)}.touch-inline.touch-held .touch-dot{opacity:.65}.touch-inline[data-effect="glass"].touch-held .touch-dot{opacity:0}
+</style>
+<style>
+html{scrollbar-gutter:stable}html:has(dialog[open]){overflow:hidden}dialog{overscroll-behavior:contain}
+.stage.webgl .touch-inline:not([data-effect="glass"]) .touch-layer{visibility:hidden}
+.touch-zone,.touch-dot,.album-img{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.touch-inline .touch-zone,.touch-inline .touch-dot{touch-action:pan-y pinch-zoom}
+.touch-dot:focus-visible{outline:2px solid #fff7e8;outline-offset:-7px;border-radius:50%}
+.touch-dot{transition:opacity .14s ease}
+.touch-dot::before{box-shadow:0 0 0 1px #392e2266,0 2px 9px #21170f55;background:#372d2060}
+.touch-dot .cue{position:absolute;top:50%;left:calc(100% - 6px);transform:translateY(-50%);opacity:0;pointer-events:none;background:#302e24df;color:#fff9e9;border:1px solid #fff4d843;padding:5px 10px;border-radius:20px;font:12px/1.4 var(--sans);white-space:nowrap;transition:opacity .18s}
+.touch-dot[data-align=left] .cue{left:auto;right:calc(100% - 6px)}
+.touch-dot:hover .cue,.touch-dot:focus-visible .cue{opacity:1}
+.touch-tools{border-bottom:1px solid #374a341f;margin:0;padding:3px 0}.touch-hint{font-family:var(--serif)}
+.album-sheet{overflow:clip}.photo-album .dialog-head h2{font-weight:500}.photo-strip button:focus-visible{outline-offset:-3px}
+@media(max-width:680px){.stage-header .tools .utility{min-height:38px}.steps .previous:not([hidden]){display:inline-flex}.stage-controls{gap:7px}.steps{gap:9px}.touch-dot .cue{display:none}}
+@media(prefers-reduced-motion:reduce){.touch-dot,.touch-dot .cue{transition:none}}
+</style><style>
+.movie.is-animated{height:620vh;height:620svh}
+.photo-album .album-sheet{width:min(100%,calc(max(170px, min(94svh, 910px) - 222px) * 760 / 504))}
+.photo-album .touch-tools{padding:0;min-height:40px;gap:12px}.touch-tools .paper-action{min-height:38px;border:0;text-decoration:underline;text-underline-offset:4px}
+@media(max-width:500px){.photo-album{width:96vw}.photo-album .dialog-inner{padding:15px 12px}.photo-album .touch-tools{gap:8px}.photo-album .touch-tools button,.photo-album .touch-hint{font-size:12px}.album-controls{gap:11px}.album-controls .paper-action{min-height:41px}}
+
+</style><style>
+/* The photograph and the writing share the light of each room. */
+:root {
+  --serif: "Noto Serif SC","Songti SC","Noto Serif CJK SC","Source Han Serif SC","STSong",SimSun,serif;
+  --sans: "PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+}
+body {background:#e6eae2}
+.stage {--gutter:clamp(28px,4.8vw,96px);--copy-gutter:clamp(34px,7.3vw,146px)}
+.movie.is-animated {height:570vh;height:570svh}
+.stage-header {inset:clamp(13px,2.8vh,38px) var(--gutter) auto;gap:14px}
+.stage .logo {font:500 clamp(21px,1.65vw,32px)/1.2 var(--serif);letter-spacing:.1em}
+.stage .tools {position:relative;align-items:center;gap:clamp(10px,1.75vw,30px)}
+.stage .utility {border:0;background:transparent;border-radius:0;min-height:44px;padding:0 2px;font:500 clamp(12px,.98vw,15px)/1.4 var(--sans);letter-spacing:.055em}
+.stage .utility:hover,.stage .utility:focus-visible {background:transparent;text-decoration:underline;text-underline-offset:5px}
+.stage .utility.sound {min-width:28px}
+.stage .utility.display-settings {font:600 18px Georgia,serif}
+.scene-date {font:500 clamp(11px,.9vw,14px)/1.65 var(--sans);letter-spacing:.09em;color:var(--quiet);margin:0 0 clamp(13px,2.2vh,25px)}
+.stage-controls {bottom:clamp(14px,2.6vh,36px);grid-template-columns:minmax(0,1fr) minmax(80px,12%) auto;gap:clamp(14px,2.4vw,44px);padding:0;border:0}
+.primary,.step {font:500 clamp(12px,1vw,15px)/1.5 var(--sans);letter-spacing:.04em;min-height:44px}
+.stage[data-cover] .stage-controls {grid-template-columns:1fr}
+.stage[data-cover] .steps {display:none}
+.stage .steps {gap:1.35em}
+.primary-mark,.stage[data-cover] .primary-mark {width:19px;height:1px;position:relative;background:currentColor}
+.primary-mark::after {content:"";position:absolute;right:0;top:-3px;width:6px;height:6px;transform:rotate(-45deg);border-right:1px solid;border-bottom:1px solid}
+.position {gap:9px}.position output {font:11px var(--sans);letter-spacing:.08em;font-variant-numeric:tabular-nums}
+.fallback img {mask-size:100% 100%;mask-repeat:no-repeat}
+.photo-pass {position:absolute;inset:0;overflow:hidden}
+.photo-pass + .photo-pass {
+  mask-image:linear-gradient(99deg,#000 35%,transparent 65%);
+  mask-size:300% 100%;mask-repeat:no-repeat;mask-position:100% 50%;
+}
+.touch-inline .touch-dot::before,.photo-album .touch-dot::before {
+  width:17px;height:17px;border:1px solid #fff9ec;background:#25272031;box-shadow:0 0 0 1px #25282055;
+}
+.touch-inline .touch-dot::after,.photo-album .touch-dot::after {width:3px;height:3px}
+.touch-dot:hover .cue {opacity:0}.touch-dot.first-cue .cue,.touch-dot:focus-visible .cue {opacity:1}
+.touch-dot .cue {background:#262c29e8;border:0;color:#fffaf2;font-weight:400;letter-spacing:.04em}
+html[data-ring-active] {
+  --mouse:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12'%3E%3Ccircle cx='6' cy='6' r='2' fill='%23252c29' stroke='%23fff9ed' stroke-width='1'/%3E%3C/svg%3E") 6 6,auto;
+  --button-mouse:var(--mouse)
+}
+html[data-ring-active] .touch-zone,html[data-ring-active] .touch-dot {cursor:var(--mouse)}
+html[data-ring-active] .pointer-fx i {border:1px solid #26342d88;box-shadow:0 0 0 1px #fff9ea91}
+dialog {background:#f3f1e8;color:#293931}
+dialog::backdrop {background:#18251ed1;backdrop-filter:blur(5px)}
+.diary-dialog {background:var(--reading-paper,#f3f1e8);color:var(--reading-ink,#293931)}
+.diary-dialog .scene-date {color:inherit;opacity:.82;margin-top:14px}
+.diary-dialog .diary-text p {font:430 clamp(16px,1.35vw,20px)/1.98 var(--serif)}
+.diary-dialog .dialog-head h2,.index-dialog .dialog-head h2 {font:480 clamp(27px,3vw,46px)/1.35 var(--serif)}
+.diary-dialog .paper-action {border-color:currentColor}
+.index-dialog .chapter-link {gap:16px;padding-block:9px}.chapter-link[aria-current=true] .chapter-title {text-decoration:underline;text-underline-offset:5px}
+.index-dialog,.photo-album,.diary-dialog {scrollbar-width:thin}
+@media (orientation:portrait) and (max-width:1100px) {
+  .stage {--gutter:6vw;--copy-gutter:7vw}
+  .stage-header {top:max(8px,env(safe-area-inset-top));inset-inline:var(--gutter);gap:5px}
+  .stage .tools {gap:clamp(9px,2.8vw,22px)}
+  .stage .logo {font-size:21px}.stage-header .tools .utility {padding:0;min-height:42px;font-size:13px}
+  .scene-date {font-size:clamp(11px,1.65vw,15px);margin:0 0 7px}
+  .stage-controls {grid-template-columns:1fr auto;gap:5px;bottom:max(7px,env(safe-area-inset-bottom))}
+  .stage:not([data-cover]) .position {position:absolute;right:0;bottom:100%;width:min(21vw,130px)}
+  .stage:not([data-cover]) .position output {font-size:10px}
+  .stage-controls .steps {gap:9px}.stage-controls .previous:not([hidden]) {display:inline-flex}
+  .primary,.step {font-size:clamp(11px,2.6vw,14px);letter-spacing:0}
+  .primary-mark {width:12px}
+
+}
+@media (orientation:portrait) and (max-height:690px) {
+  .scene-date {font-size:10px;margin-bottom:4px}
+}
+@media (max-height:540px) and (orientation:landscape) {
+  .stage-header {top:3px}.stage-controls {bottom:2px}
+  .scene-date {font-size:10px;margin-bottom:6px}
+}
+
+
+
+.stage::before,.stage::after,.stage.webgl::after {
+  content:"";display:block;position:absolute;inset:0 0 auto;height:17%;z-index:1;pointer-events:none;opacity:1;
+  background:radial-gradient(ellipse 65% 128% at 90% -15%,var(--paper) 0%,color-mix(in srgb,var(--paper) 86%,transparent) 31%,transparent 88%);
+}
+.stage::after,.stage.webgl::after {
+  inset:auto 0 0;height:14%;
+  background:linear-gradient(0deg,color-mix(in srgb,var(--paper) 88%,transparent),color-mix(in srgb,var(--paper) 54%,transparent) 34%,transparent);
+}
+.stage .logo,.stage .utility,.stage-controls {text-shadow:0 0 9px var(--paper)}
+.plain {max-width:none;padding:0}
+.plain article {background:var(--reading-paper);color:var(--reading-ink);border:0;padding:clamp(36px,8vw,100px) max(7vw,calc((100% - 48rem)/2))}
+.plain article .scene-date {color:inherit}.plain article>p {max-width:40em}
+@media (orientation:portrait) and (max-width:1100px) {
+  .stage::before {height:12%}
+}
+@media (orientation:portrait) and (max-height:690px) {
+}
+</style>
+<style>
+/* The album follows the last frame in the native document flow. */
+html[data-album-entry] #growth-story {display:none}
+html[data-album-entry] body, html[data-view="feed"] body, html[data-view="photo"] body {background:#f8f6f1}
+.stage .album-open {display:inline-flex;align-items:center;text-decoration:none}
+.album-page {
+  --stock:#f8f6f1; --album-ink:#322f29; --muted:#6a6258; --rule:#dcd7cd; --accent:#9e4d36;
+  --edge:clamp(24px,5vw,84px); --measure:1320px; width:100%;min-height:100vh;min-height:100svh;
+  background:var(--stock);color:var(--album-ink);padding-bottom:clamp(52px,8vw,110px);
+}
+.album-mast,.feed-intro,.feed-filter-inner,.photo-feed,.photo-spread {
+  width:min(calc(100% - var(--edge)*2),var(--measure)); margin-inline:auto;
+}
+.album-mast {
+  height:64px;display:flex;align-items:center;justify-content:space-between;
+  border-bottom:1px solid var(--rule);font:500 13px/1.35 var(--sans);
+}
+.album-return,.photo-stepper a,.feed-years button,.feed-order {display:inline-flex;align-items:center;justify-content:center}
+.album-return {gap:11px;min-height:44px;text-decoration:none}
+.album-return:hover {color:var(--accent)}
+.album-signature {font:500 15px/1.2 var(--serif);letter-spacing:.08em;color:var(--muted)}
+.nav-chevron {display:inline-block;width:8px;height:8px;border:solid currentColor;border-width:0 0 1.5px 1.5px;transform:rotate(45deg)}
+.nav-chevron.forward {transform:rotate(225deg)}
+.feed-intro {display:flex;flex-wrap:wrap;align-items:baseline;gap:18px;padding-top:clamp(26px,3.5vw,50px);padding-bottom:clamp(12px,1.8vw,25px)}
+.album-page :is(h1,h2)[tabindex="-1"]:focus {outline:none}
+.feed-intro h2 {margin:0;font:500 clamp(33px,4.15vw,64px)/1.15 var(--serif);letter-spacing:.035em}
+.feed-total {color:var(--muted);font:500 13px/1.5 var(--sans);white-space:nowrap}
+.feed-filters {position:sticky;top:0;z-index:3;background:var(--stock)}
+.feed-filter-inner {display:flex;align-items:center;justify-content:space-between;gap:10px;border-bottom:1px solid var(--rule);min-height:53px}
+.feed-years {display:flex;align-items:stretch;gap:clamp(12px,2.2vw,34px);flex-wrap:wrap}
+.feed-years button,.feed-order {background:transparent;border:0;color:inherit;font:500 13px/1.35 var(--sans)}
+.feed-years button {position:relative;min-height:52px;min-width:38px;padding:0 1px;color:var(--muted);font-variant-numeric:tabular-nums}
+.feed-years button[aria-pressed=true] {color:var(--accent);font-weight:700}
+.feed-years button[aria-pressed=true]::after {content:"";position:absolute;inset:auto 2px -1px;height:2px;background:currentColor}
+.feed-order {min-height:44px;gap:8px;margin-left:auto;padding:0 1px 0 8px;white-space:nowrap}
+.feed-order i {display:inline-block;width:13px;height:12px;background:linear-gradient(currentColor,currentColor) left top/13px 1px,linear-gradient(currentColor,currentColor) left center/9px 1px,linear-gradient(currentColor,currentColor) left bottom/5px 1px;background-repeat:no-repeat}
+.feed-order[aria-pressed=true] i {transform:scaleY(-1)}
+.photo-feed {--columns:4;--gutter:clamp(15px,1.7vw,26px);--row-gap:28px;padding:0;margin-block:clamp(18px,2vw,28px) 0;list-style:none;
+  display:grid;grid-template-columns:repeat(var(--columns),minmax(0,1fr));gap:0 var(--gutter);align-items:start}
+.photo-feed[data-packed] {grid-auto-rows:1px}
+.feed-card {min-width:0;margin:0;padding:0}
+.feed-card a {display:block;text-decoration:none;outline-offset:4px;border-radius:8px}
+.card-photo {display:block;position:relative;overflow:hidden;isolation:isolate;aspect-ratio:var(--crop);border-radius:9px;background:var(--tint,#ded5c7)}
+.card-photo img {position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:cover;object-position:var(--focus);transition:transform .32s ease-out}
+.card-caption {display:block;padding:12px 2px 0}
+.card-title {display:block;font:600 clamp(15px,1.12vw,18px)/1.45 var(--sans);letter-spacing:.015em}
+.card-meta,.detail-meta {display:flex;align-items:center;gap:9px;color:var(--muted);font:400 12px/1.5 var(--sans);font-variant-numeric:tabular-nums}
+.card-meta {margin-top:5px}
+.card-meta span::before,.detail-age::before {content:"";display:inline-block;width:3px;height:3px;border-radius:50%;vertical-align:middle;background:currentColor;margin-right:9px;opacity:.6}
+@media (hover:hover) and (pointer:fine) {
+  .feed-card a:hover .card-photo img {transform:scale(1.025)}
+  .feed-card a:hover .card-title,.feed-order:hover,.feed-years button:hover {color:var(--accent)}
+}
+.photo-album.album-page {width:100%;max-height:none}
+.detail-mast {position:sticky;top:0;z-index:4;background:var(--stock)}
+.photo-stepper {display:flex;gap:9px;align-items:center}
+.photo-stepper a {width:44px;min-height:44px;text-decoration:none;border-radius:50%}
+.photo-stepper a[href]:hover {background:#e9e4db}
+.photo-stepper a[aria-disabled=true] {color:#a7a29b;opacity:.55}
+.photo-stepper output {min-width:47px;text-align:center;font:500 12px/1 var(--sans);color:var(--muted);font-variant-numeric:tabular-nums}
+.photo-spread {display:grid;grid-template-columns:minmax(0,1.65fr) minmax(270px,.95fr);align-items:start;gap:clamp(28px,4.6vw,72px);padding-top:clamp(30px,4vw,58px)}
+.detail-image-col,.detail-journal {min-width:0}
+.photo-album.album-page .album-sheet {width:100%;max-width:none;border-radius:8px;background:#e6dfd2;aspect-ratio:760/504;touch-action:pan-y pinch-zoom}
+.photo-album.album-page .album-img {width:100%;height:100%;max-height:none;object-fit:contain}
+.album-dissolve {position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.photo-album .touch-zone,.photo-album .touch-dot {touch-action:pan-y pinch-zoom}
+.album-sheet[data-effect="glass"] .touch-dot,.touch-inline[data-effect="glass"] .touch-dot {touch-action:none}
+.photo-album.album-page .touch-tools {padding:7px 0;min-height:47px;border-bottom:0;gap:15px}
+.photo-album .touch-tools .touch-hint {font:500 13px/1.45 var(--sans);color:var(--muted)}
+.photo-album .touch-tools .paper-action {font:500 12px/1.4 var(--sans);color:var(--album-ink);text-underline-offset:4px}
+.detail-journal {padding-top:6px;touch-action:pan-y pinch-zoom}
+.detail-meta {font-size:13px;color:var(--accent)}
+.detail-journal h1 {margin:10px 0 21px;font:500 clamp(28px,2.9vw,46px)/1.25 var(--serif);letter-spacing:.02em;text-wrap:balance}
+.detail-diary {padding-top:20px;border-top:1px solid var(--rule)}
+.detail-diary h2 {margin:0 0 10px;font:600 13px/1.6 var(--sans);color:var(--muted)}
+.detail-prose p {margin:0 0 .85em;font:400 clamp(15px,1.12vw,18px)/1.95 var(--serif);overflow-wrap:anywhere}
+@media (max-width:1150px) {.photo-feed {--columns:3}}
+@media (max-width:800px) {
+  .photo-spread {display:block;max-width:680px;padding-top:20px}
+  .detail-journal {padding:16px 0 0}
+  .detail-diary {padding-top:16px}
+}
+@media (max-width:700px) {
+  .album-page {--edge:16px}
+  .album-mast {height:51px}
+  .album-signature {font-size:13px}
+  .feed-intro {padding:23px 0 9px;gap:11px}
+  .feed-total {font-size:12px}
+  .feed-years {gap:14px}
+  .feed-years button {min-height:45px;min-width:33px}
+  .feed-filter-inner {min-height:45px}
+  .photo-feed {--columns:2;--gutter:11px;--row-gap:21px;margin-top:15px}
+  .card-photo {border-radius:7px}
+  .card-caption {padding:8px 1px 0}
+  .card-title {font-size:15px}
+  .card-meta {gap:6px;margin-top:4px;font-size:11px}
+  .card-meta span::before {margin-right:6px}
+  .photo-stepper {gap:3px}
+  .photo-spread {padding-top:14px}
+  .detail-journal h1 {margin:8px 0 16px}
+  .photo-album.album-page .touch-tools {gap:12px}
+}
+@media (max-width:360px) {
+  .album-page {--edge:12px}
+  .feed-years {gap:8px}
+  .card-meta {flex-wrap:wrap;row-gap:0}
+  .feed-order {font-size:12px}
+}
+@media (prefers-reduced-motion:reduce) {.card-photo img {transition:none}.feed-card a:hover .card-photo img {transform:none}}
+</style>
+<style>
+#album-feed {
+  display:flow-root;
+  background:linear-gradient(to bottom,var(--last-paper,#e7ebe0),var(--stock)) top / 100% clamp(100px,15vw,210px) no-repeat,var(--stock);
+}
+.feed-intro {align-items:center;justify-content:space-between;flex-wrap:nowrap;gap:12px;padding-top:clamp(32px,5.1vw,76px)}
+.feed-heading {display:flex;align-items:baseline;flex-wrap:wrap;gap:4px clamp(12px,1.5vw,24px)}
+.feed-intro .album-return {flex-shrink:0;color:var(--muted);font:500 13px var(--sans)}
+.feed-intro .nav-chevron {width:7px;height:7px;transform:rotate(135deg)}
+.feed-filter-inner .feed-order {margin-right:2px}
+.stage .sound,.album-sound {display:inline-flex;align-items:center;justify-content:center;gap:7px}
+.stage .sound-label {min-width:4em;text-align:start;font:inherit;letter-spacing:0}
+.album-sound {background:transparent;border:0;color:inherit;min-height:44px;min-width:44px;padding:0;cursor:pointer}
+.album-sound-caption {font:500 12px/1.4 var(--sans)}
+.album-sound:hover,.feed-intro .album-return:hover {color:var(--accent)}
+[data-ambient] .sound-bars {position:relative}
+[data-muted] .sound-bars::after {content:"";position:absolute;inset:50% -3px auto;height:1px;background:currentColor;transform:rotate(-52deg)}
+.detail-navigation {display:flex;align-items:center;gap:clamp(8px,2vw,26px)}
+.album-colophon {
+  width:min(calc(100% - var(--edge)*2),var(--measure));margin:clamp(40px,6vw,80px) auto 0;
+  border-top:1px solid var(--rule);padding:12px 0 clamp(46px,7vw,90px);
+}
+.album-actions {position:relative;z-index:3;display:flex;align-items:center;flex-wrap:wrap;gap:4px clamp(14px,2.3vw,36px);width:fit-content}
+.album-actions .paper-action {border:0;min-height:44px;color:var(--muted);font:500 13px/1.4 var(--sans)}
+@media(max-width:700px) {
+  .feed-intro {padding-top:30px}
+  .stage .sound {gap:5px}
+  .stage .sound-label {font-size:11px}
+  .feed-filter-inner {gap:4px}
+  .feed-filter-inner .album-sound {min-width:40px}
+}
+@media(max-width:360px) {
+  .album-sound-caption {display:none}
+  .feed-intro .album-return {gap:6px;font-size:12px}
+  .feed-heading {column-gap:8px}
+  .feed-filter-inner .feed-order {padding-left:4px}
+}
+/* A single column of diary passages moves through this fixed band of light. */
+.reading-window {
+  --reading-gap:clamp(45px,11svh,112px);
+  position:absolute;z-index:2;pointer-events:none;overflow:hidden;
+  left:var(--copy-gutter);top:51%;width:min(30vw,34rem);height:min(49%,590px);
+  transform:translateY(-50%);
+  color:var(--reading-ink,var(--ink));
+  --feather:linear-gradient(to bottom,transparent 0%,#0006 8%,#000 21%,#000 76%,#0007 89%,transparent 100%);
+  -webkit-mask-image:var(--feather);mask-image:var(--feather);
+}
+.reading-track {position:relative;display:flex;flex-direction:column;align-items:stretch;will-change:transform}
+.reading-entry,.reading-part {display:flow-root;flex:none}
+.reading-entry + .reading-entry {margin-top:var(--reading-gap)}
+.reading-part + .reading-part {margin-top:clamp(17px,3.1svh,35px)}
+.reading-date {
+  margin:0 0 clamp(9px,1.6svh,20px);color:var(--reading-quiet,var(--quiet));
+  font:500 clamp(11px,.9vw,14px)/1.55 var(--sans);letter-spacing:.08em;
+}
+.reading-cover {margin:0;font:450 clamp(51px,6.7vw,118px)/1.14 var(--serif);letter-spacing:.015em}
+.reading-cover span,.reading-lines span {display:block}
+.reading-title {
+  margin:0;font:470 clamp(29px,3.32vw,65px)/1.27 var(--serif);letter-spacing:.025em;text-wrap:balance;
+}
+.reading-entry[data-long-title] .reading-title {font-size:clamp(26px,2.94vw,57px)}
+.reading-lines {
+  margin:0;max-width:20em;font:440 clamp(16px,1.27vw,23px)/1.85 var(--serif);letter-spacing:.024em;
+  line-break:strict;overflow-wrap:break-word;
+}
+.reading-lines span {text-wrap:balance}
+.reading-title + .reading-lines {margin-top:clamp(12px,1.9svh,22px)}
+.reading-part[data-postscript] .reading-lines {color:var(--reading-quiet,var(--quiet))}
+.movie:not(.is-animated) .reading-window {
+  display:flex;align-items:center;-webkit-mask-image:none;mask-image:none;
+}
+.movie:not(.is-animated) .reading-track {width:100%;will-change:auto;transform:none!important}
+.movie:not(.is-animated) .reading-entry:not([data-reading-chapter="0"]) {display:none}
+@media (orientation:portrait) and (max-width:1100px) {
+  .reading-window {
+    --reading-gap:clamp(49px,10.2svh,108px);
+    left:var(--copy-gutter);right:var(--copy-gutter);width:auto;
+    top:57%;height:auto;bottom:max(62px,8svh);transform:none;
+    --feather:linear-gradient(to bottom,transparent,#0009 7%,#000 17%,#000 81%,#0008 93%,transparent);
+  }
+  .reading-date {font-size:clamp(11px,1.65vw,15px);margin-bottom:6px}
+  .reading-cover {font-size:clamp(39px,9vw,82px)}
+  .reading-cover span {display:inline}
+  .reading-title,.reading-entry[data-long-title] .reading-title {font-size:clamp(27px,6.6vw,56px);line-height:1.24}
+  .reading-lines {font-size:clamp(16px,3.9vw,23px);line-height:1.72;max-width:25em}
+  .reading-title + .reading-lines {margin-top:9px}
+  .reading-part + .reading-part {margin-top:clamp(13px,2.5svh,27px)}
+}
+@media (orientation:portrait) and (max-height:690px) {
+  .reading-window {top:53.5%;bottom:54px;--reading-gap:clamp(45px,10.5svh,66px)}
+  .reading-date {font-size:10px;margin-bottom:4px}
+  .reading-title,.reading-entry[data-long-title] .reading-title {font-size:clamp(24px,6.8vw,31px)}
+  .reading-lines {font-size:14px;line-height:1.55}
+  .reading-title + .reading-lines {margin-top:6px}
+}
+@media (orientation:landscape) and (max-height:540px) {
+  .reading-window {top:50%;height:66%;width:31vw;--reading-gap:clamp(28px,8.5svh,46px)}
+  .reading-date {font-size:10px;margin-bottom:5px}
+  .reading-cover {font-size:clamp(36px,8.3svh,52px)}
+  .reading-title,.reading-entry[data-long-title] .reading-title {font-size:clamp(23px,3vw,37px)}
+  .reading-lines {font-size:clamp(13px,1.35vw,16px);line-height:1.55}
+  .reading-title + .reading-lines {margin-top:7px}
+}
+@media (forced-colors:active) {.reading-window {-webkit-mask-image:none;mask-image:none}}
+
+</style></head>
+<body>
+<span id="note-help">轻点画面留字。回车或点别处保存，Shift 加回车换行，Esc 取消。</span>
+  <div class="note-message" role="status" aria-live="polite"></div>
+  <main id="growth-story">
+    <div class="movie" id="top">
+      <section class="stage" data-cover data-side="left" aria-label="布丁的前两年">
+        <div class="fallback" aria-hidden="true"><div class="photo-pass"><img alt=""></div><div class="photo-pass"><img alt=""></div></div>
+        <canvas aria-hidden="true" hidden></canvas>
+        <div class="invite-tools"><button type="button" class="utility" data-invite hidden>邀请共创</button></div><header class="stage-header">
+          <a class="logo" href="/" aria-label="首页">布丁</a>
+          <div class="tools">
+            <a class="utility album-open" href="#/album">相册</a>
+            <button type="button" class="utility index-open" aria-haspopup="dialog">目录</button>
+            <button class="utility sound" data-ambient type="button" aria-label="开启环境声" title="开启环境声" aria-pressed="false" hidden><span class="sound-bars" aria-hidden="true"><i></i><i></i><i></i></span><span class="sound-label">点按有声</span></button>
+
+          </div>
+        </header>
+        <div class="reading-window">
+          <div class="reading-track">
+            <div class="reading-entry" data-reading-chapter="0">
+              <div class="reading-part">
+                <p class="reading-date">2024.04.12 至 2026.04.12</p>
+                <h1 class="reading-cover" aria-label="布丁的前两年">布丁的<span>前两年</span></h1>
+              </div>
+            </div>
+          </div>
+        </div>
+        <nav class="stage-controls" aria-label="故事进度">
+          <button class="primary" type="button"><span class="primary-mark" aria-hidden="true"></span><span class="primary-label">开始翻阅</span></button>
+
+          <div class="position" hidden>
+            <div class="progress-track" role="progressbar" aria-label="章节进度" aria-valuemin="0" aria-valuemax="10" aria-valuenow="0">
+              <span class="progress-fill"></span>
+            </div>
+            <output aria-hidden="true"></output>
+          </div>
+          <div class="steps">
+            <button class="step previous" type="button" hidden>上一篇</button>
+            <button class="step following" type="button" hidden>下一篇</button>
+          </div>
+        </nav>
+      </section>
+    </div>
+    <section class="plain" aria-label="成长日记" hidden></section>
+    <section id="album-feed" class="album-page" aria-labelledby="feed-title">
+      <header class="feed-intro">
+        <div class="feed-heading"><h2 id="feed-title" tabindex="-1">布丁的相册</h2><span class="feed-total"></span></div>
+        <a class="album-return" data-return-story href="#/story"><i class="nav-chevron" aria-hidden="true"></i>回到故事</a>
+      </header>
+    <div class="feed-filters">
+      <div class="feed-filter-inner">
+        <nav class="feed-years" aria-label="按年份看照片"></nav>
+        <button type="button" class="feed-order" aria-label="照片排序" aria-pressed="false"><i aria-hidden="true"></i><span>从出生看</span></button>
+        <button class="album-sound" data-ambient type="button" aria-label="开启环境声" title="开启环境声" aria-pressed="false" hidden><span class="sound-bars" aria-hidden="true"><i></i><i></i><i></i></span><span class="album-sound-caption">声音</span></button>
+      </div>
+    </div>
+    <ol class="photo-feed" aria-label="照片列表"></ol><p class="feed-empty" hidden>暂无公开照片。</p>
+    <footer class="album-colophon">
+      <div class="album-actions">
+
+
+        <button class="paper-action index-open" type="button" aria-haspopup="dialog">打开目录</button>
+        <button class="paper-action restart" type="button">从头再看</button>
+        <a class="paper-action" href="/photos">全部公开照片</a>
+      </div>
+    </footer>
+    </section>
+    <noscript><p class="plain">请在浏览器中启用 JavaScript，再打开这本相册。</p></noscript>
+  </main>
+  <main class="album-page photo-album" id="photo-page" aria-labelledby="album-title" hidden>
+    <header class="album-mast detail-mast">
+      <a class="album-return" data-return-feed href="#/album"><i class="nav-chevron" aria-hidden="true"></i>全部照片</a>
+      <div class="detail-navigation"><button class="album-sound" data-ambient type="button" aria-label="开启环境声" title="开启环境声" aria-pressed="false" hidden><span class="sound-bars" aria-hidden="true"><i></i><i></i><i></i></span><span class="album-sound-caption">声音</span></button>
+      <nav class="photo-stepper" aria-label="浏览照片">
+        <a class="album-prev" aria-label="上一张" title="上一张"><i class="nav-chevron" aria-hidden="true"></i></a>
+        <output aria-live="polite"></output>
+        <a class="album-next" aria-label="下一张" title="下一张"><i class="nav-chevron forward" aria-hidden="true"></i></a>
+      </nav></div>
+    </header>
+    <article class="photo-spread">
+      <div class="detail-image-col">
+        <div class="album-sheet"><img class="album-img" width="760" height="504" alt="" draggable="false"><canvas class="album-dissolve" width="760" height="504" aria-hidden="true" hidden></canvas></div>
+        <div class="touch-tools">
+          <span class="touch-hint"></span><button type="button" class="paper-action" data-demo>看演示</button><button type="button" class="paper-action" data-original aria-pressed="false">对照原照</button>
+        </div>
+      </div>
+      <div class="detail-journal">
+        <div class="detail-meta"><time></time><span class="detail-age"></span></div>
+        <h1 id="album-title" tabindex="-1"></h1>
+        <div class="detail-diary"><h2></h2><div class="detail-prose"></div></div>
+        <span class="write-guidance">轻点照片留字</span>
+      </div>
+    </article>
+  </main>
+<script type="application/json" id="all-photos"><!-- STORY_PHOTOS --></script>
+  <dialog class="index-dialog" aria-labelledby="index-title">
+    <div class="dialog-inner">
+      <div class="dialog-head"><h2 id="index-title">成长日记</h2><form method="dialog"><button class="close">关闭</button></form></div>
+      <ol></ol>
+    </div>
+  </dialog>
+  <dialog class="diary-dialog" aria-labelledby="diary-title">
+    <div class="dialog-inner">
+      <div class="dialog-head"><h2 id="diary-title"></h2><form method="dialog"><button class="close">关闭</button></form></div>
+      <p class="scene-date"></p>
+      <img class="diary-photo" width="760" height="504" alt="">
+      <div class="diary-text"></div>
+      <nav class="diary-nav" aria-label="日记翻页">
+        <button class="paper-action diary-previous" type="button">上一篇</button>
+        <button class="paper-action diary-following" type="button">下一篇</button>
+      </nav>
+    </div>
+  </dialog>
+  <script type="application/json" id="entries"><!-- STORY_ENTRIES --></script>
+  <script type="module">
+    const roomBase = location.pathname.match(/^([/]r[/][a-f0-9]{40}[/])(?:album(?:[/].*)?)?$/)?.[1];
+    const textureUrl = name => '/story-texture/' + name;
+    // Browsers can display local files but generally deny pixel access to file:// images.
+    const canReadPhotoPixels = location.protocol !== 'file:';
+    const slots = JSON.parse(document.querySelector('#entries').textContent);
+    const book = JSON.parse(document.querySelector('#all-photos').textContent);
+    const entries = slots.filter(entry => entry.visible);
+    const blankPhoto = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+    // Coordinates refer to the original photographs, from top left to bottom right.
+    // Protected areas preserve faces, paws and the object in contact with the cat.
+    const framing = [
+      { frame:[.255,-.028,.79,1.055], focus:[.54,.54], portrait:1.07, keep:[[.58,.60,.28,.36],[.82,.48,.23,.30],[.52,.76,.22,.19]] },
+      { frame:[.255,-.018,.78,1.04], focus:[.46,.55], portrait:1.10, keep:[[.46,.53,.20,.31],[.41,.81,.16,.22]] },
+      { frame:[.26,-.032,.79,1.065], focus:[.51,.52], portrait:1.26, keep:[[.48,.47,.22,.31],[.44,.69,.29,.14]] },
+      { frame:[.25,-.014,.79,1.04], focus:[.49,.50], portrait:1.20, keep:[[.40,.42,.25,.39],[.61,.54,.17,.21]] },
+      { frame:[.245,.008,.80,1.025], focus:[.52,.49], portrait:1.24, keep:[[.55,.36,.23,.34],[.53,.72,.21,.20]] },
+      { frame:[.285,-.026,.77,1.055], focus:[.51,.53], portrait:1.34, keep:[[.37,.53,.245,.36],[.61,.57,.33,.31],[.40,.76,.24,.13]] },
+      { frame:[.215,-.025,.82,1.055], focus:[.57,.56], portrait:1.33, keep:[[.61,.59,.23,.29],[.77,.83,.27,.17]] },
+      { frame:[.245,-.02,.80,1.04], focus:[.43,.54], portrait:1.21, keep:[[.29,.48,.24,.31],[.22,.71,.24,.25],[.46,.72,.16,.23]] },
+      { frame:[.13,-.014,.91,1.055], focus:[.58,.55], portrait:1.36, keep:[[.79,.37,.24,.36],[.70,.71,.17,.20],[.52,.83,.35,.25],[.24,.81,.23,.24]] },
+      { frame:[.245,-.026,.79,1.06], focus:[.52,.54], portrait:1.18, keep:[[.53,.32,.20,.29],[.53,.70,.23,.27]] }
+    ];
+    slots.forEach(entry => { entry.focus = framing[entry.id].focus; });
+    slots[8].side = 'left';
+
+    const coverBookIndex = book[14].image ? 14 : book.findLastIndex(photo => Boolean(photo.image));
+    const coverPhoto = book[coverBookIndex]?.image || blankPhoto;
+    const cover = { ...slots[0], photo:coverPhoto, photoIndex:slots.length+1,
+      focus:[.54,.48], side:'left', cover:true };
+    const scenes = [cover, ...entries];
+    // Mark the cat within each source photo and give the shot one deliberate camera move.
+    const shots = [
+      { subject: [.48, .50, .35, .35], camera: [.006, .003, .025], wash: 1 },
+      { subject: [.48, .50, .31, .32], camera: [.006, .003, .025], wash: 1 },
+      { subject: [.44, .61, .24, .37], camera: [.010, .002, .017], wash: 0 },
+      { subject: [.53, .51, .34, .41], camera: [.005, -.005, .021], wash: 0 },
+      { subject: [.39, .55, .33, .42], camera: [.007, .002, .026], wash: 1 },
+      { subject: [.51, .53, .26, .38], camera: [-.009, .004, .016], wash: 0 },
+      { subject: [.57, .64, .42, .34], camera: [.004, -.004, .019], wash: 1 },
+      { subject: [.51, .59, .43, .36], camera: [-.010, -.004, .012], wash: 2 },
+      { subject: [.48, .56, .32, .41], camera: [.008, .002, .019], wash: 0 },
+      { subject: [.49, .52, .39, .32], camera: [-.004, .004, .015], wash: 3 },
+      { subject: [.52, .48, .24, .42], camera: [.004, .004, .021], wash: 1 }
+    ];
+    const rainLeadPhoto = book[4].image || blankPhoto;
+    const rainChapter = book[4].image ? entries.findIndex(entry => entry.id === 3) + 1 : 0;
+    const rainView = { ...slots[3], photo: rainLeadPhoto, photoIndex: slots.length, focus: [.61, .51] };
+    // A chapter holds the photograph, then gives the incoming room time to appear.
+    const timings = [
+      { duration:.86, cut:[.28,.97] },
+      { duration:1.05, cut:[.35,.98] },
+      { duration:.88, cut:[.31,.97] },
+      { duration:.88, cut:[.32,.98] },
+      { duration:1.48, landing:.54, cut:[.59,.99], paint:[.70,.24] },
+      { duration:.90, cut:[.33,.98] },
+      { duration:1.48, cut:[.53,.99] },
+      { duration:.93, cut:[.32,.98] },
+      { duration:.94, cut:[.33,.98] },
+      { duration:1.00, cut:[.35,.99] },
+      { duration:.86, cut:[1,1] }
+    ];
+    const timeline = [timings[0], ...entries.map(entry => timings[entry.id + 1])];
+    const chapterStarts = [0];
+    for (const timing of timeline) chapterStarts.push(chapterStarts.at(-1) + timing.duration);
+    const fullDuration = chapterStarts.at(-1);
+
+    // Each mask uses the original photos’ 760 × 504 coordinates. The channels mark the first pigment,
+    // the cat’s silhouette, and the details that should come into focus last.
+    const regions = new Map([
+      [0, [
+        "M85 504 C185 476 275 489 359 445 C427 410 451 380 503 341 C556 306 612 312 659 316 L760 299 L760 504Z",
+        "M241 352 C268 304 283 223 332 180 C374 141 426 125 472 157 C522 185 542 242 528 290 C516 326 487 359 441 392 C435 425 386 454 344 419 C293 407 258 388 241 352Z",
+        "M357 232 C389 205 461 215 484 248 C510 284 487 334 460 359 C444 373 407 388 386 366 C371 347 362 307 351 286Z M277 372 C310 343 370 373 417 394 C414 420 389 442 353 423 C328 405 298 406 277 372Z"
+      ]],
+      [9, [
+        "M81 504 L98 448 C134 386 219 356 287 333 C331 341 395 351 445 348 C530 346 665 358 715 421 L746 504Z",
+        "M299 337 C288 262 324 224 332 179 C323 136 315 75 327 28 C344 9 360 39 371 57 L407 53 C422 31 448 12 456 26 C469 57 466 117 463 156 C478 192 508 240 515 300 C523 348 533 390 497 429 C459 455 401 451 366 440 C323 440 309 400 299 337Z",
+        "M340 100 C357 82 394 83 424 91 C457 101 463 133 441 157 C420 181 393 179 374 164 C345 153 328 118 340 100Z M331 395 C347 379 410 379 441 399 C457 414 450 444 421 450 L366 444 C346 437 331 419 331 395Z"
+      ]],
+      [slots.length, [
+        "M369 1 L760 1 L760 445 L412 352 C395 274 380 193 369 112Z",
+        "M203 409 C210 361 203 279 233 233 C257 194 290 178 309 162 C318 108 342 72 368 59 C375 48 390 21 407 30 C422 45 411 63 418 80 C433 94 432 111 442 123 C466 145 445 163 420 172 C404 192 414 216 407 243 C399 278 393 311 392 357 C399 385 415 399 433 408 C455 429 415 452 370 454 L264 461 C221 461 203 444 203 409Z",
+        "M391 98 C410 93 443 106 451 128 C466 147 439 164 414 161 C389 155 380 119 391 98Z"
+      ]],
+      [3, [
+        "M421 1 L760 1 L760 504 L731 504 L384 357 C393 262 420 189 421 75Z",
+        "M17 493 C40 416 47 313 69 242 C95 188 129 157 189 145 C194 114 209 78 237 79 C254 73 264 83 273 89 C291 72 309 55 328 34 C341 16 345 1 353 0 C374 9 356 37 362 65 C365 93 384 115 399 130 C417 161 418 187 432 209 C446 227 434 245 414 253 C401 263 374 267 371 288 C389 283 422 244 456 223 C490 198 515 196 534 210 C562 230 535 268 511 282 C480 299 468 325 442 342 C410 364 366 369 326 385 C326 423 340 478 309 504 L25 504Z",
+        "M324 160 C354 161 393 181 419 205 C457 233 427 257 386 254 C360 250 316 219 311 192Z M443 233 C472 216 506 197 529 209 C550 220 545 251 516 269 C494 282 466 284 445 267 C435 257 433 244 443 233Z"
+      ]]
+    ]);
+
+    let currentView = null;
+    const movie = document.querySelector('.movie');
+    const stage = document.querySelector('.stage');
+    const canvas = stage.querySelector('canvas');
+    const readingWindow = stage.querySelector('.reading-window');
+    const fallback = [...stage.querySelectorAll('.fallback img')];
+    const indexDialog = document.querySelector('.index-dialog');
+    const diaryDialog = document.querySelector('.diary-dialog');
+    const indexList = indexDialog.querySelector('ol');
+    const primary = stage.querySelector('.primary');
+    const previous = stage.querySelector('.previous');
+    const following = stage.querySelector('.following');
+    const position = stage.querySelector('.position');
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+    const mobile = matchMedia('(orientation: portrait) and (max-width: 1100px)');
+    const progressTrack = position.querySelector('.progress-track');
+    const progressFill = position.querySelector('.progress-fill');
+
+    const clamp = (value) => Math.max(0, Math.min(1, value));
+    const lerp = (from, to, weight) => from + (to - from) * weight;
+    function ease(start, end, value) {
+      const t = clamp((value - start) / (end - start));
+      return t * t * (3 - 2 * t);
+    }
+    function channels(hex) {
+      return hex.match(/.{2}/g).map((part) => parseInt(part, 16));
+    }
+    function mixColor(from, to, weight) {
+      const next = channels(to);
+      const values = channels(from).map((channel, i) => Math.round(lerp(channel, next[i], weight)));
+      return 'rgb(' + values.join(', ') + ')';
+    }
+    function dateLabel(entry) {
+      return [entry.date.replaceAll('-', '.'), entry.age].filter(Boolean).join(' · ');
+    }
+    function paragraph(text) {
+      return Object.assign(document.createElement('p'), { textContent: text });
+    }
+    function tag(name, text, className) {
+      const element = document.createElement(name);
+      if (text) element.textContent = text;
+      if (className) element.className = className;
+      return element;
+    }
+
+    const photos = [...slots.map(({ photo }) => photo || blankPhoto), rainLeadPhoto, coverPhoto].map((src) => Object.assign(new Image(), { src }));
+
+    let current = 0;
+    let diaryIndex = 0;
+    let shownOffset = 0;
+    let renderedOffset = NaN;
+    let previousFrameTime = 0;
+    let paintedChapter = -1;
+    let paintedBlend = -1;
+    let viewportWidth = 1;
+    let viewportHeight = 1;
+    let scrollLength = 1;
+    let movieEnd = 1;
+    let feedStart = 0;
+    let scheduled = 0;
+    let lastMoving = false;
+    let renderer;
+    let skipWebGL = false;
+    let wasOnscreen = false;
+    const sceneCount = entries.length;
+
+    const readingTrack = readingWindow.querySelector('.reading-track');
+    const readingEntries = [readingTrack.firstElementChild];
+    const followOn = new Map(entries.flatMap((entry, index) => entry.postscript ?
+      [[index + 1, {at:.57,lines:[entry.postscript],postscript:true}]] : []));
+    function verse(lines) {
+      const p=tag('p','','reading-lines');
+      p.append(...lines.map(line=>tag('span',line)));
+      return p;
+    }
+    for (const [i,entry] of entries.entries()) {
+      const number=i+1;
+      const section=tag('div','','reading-entry');
+      section.dataset.readingChapter=String(number);
+      section.toggleAttribute('data-long-title',entry.title.length>=7);
+      section.setAttribute('aria-hidden','true');
+      const lead=tag('div','','reading-part');
+      lead.append(tag('p',dateLabel(entry),'reading-date'),tag('h2',entry.title,'reading-title'),verse(entry.quote));
+      section.append(lead);
+      const more=followOn.get(number);
+      if (more) {
+        const part=tag('div','','reading-part');
+        part.toggleAttribute('data-postscript',Boolean(more.postscript));
+        part.append(verse(more.lines));section.append(part);
+      }
+      readingTrack.append(section);
+      readingEntries.push(section);
+    }
+
+    let readingStops=[];
+    let readingHeight=0;
+    let lastReadingShift=NaN;
+    let accessibleEntry=0;
+    function exposeReading(chapter) {
+      const next=reduced.matches?0:chapter;
+      if (accessibleEntry===next) return;
+      readingEntries[accessibleEntry].setAttribute('aria-hidden','true');
+      readingEntries[next].removeAttribute('aria-hidden');
+      accessibleEntry=next;
+    }
+    function measureReading() {
+      if (currentView!=='story'||reduced.matches||!movie.classList.contains('is-animated')) return;
+      const height=readingWindow.clientHeight;
+      if (!height) return;
+      readingHeight=height;
+      // Offset measurements are in the untransformed track; Chinese line wrapping is measured once per layout.
+      const passages=readingEntries.map(entry=>Array.from(entry.children,part=>{
+        const top=part.offsetTop, h=part.offsetHeight;
+        return {top,bottom:top+h,middle:top+h/2,height:h};
+      }));
+      const stops=[];
+      const add=(chapter,at,y)=>stops.push({time:chapterStarts[chapter]+timeline[chapter].duration*at,y,slope:0});
+      passages.forEach((parts,chapter)=>{
+        const lead=parts[0], last=parts.at(-1), more=followOn.get(chapter);
+        add(chapter,chapter===0?0:.18,lead.middle);
+        if (more) {
+          const turn=.39;
+          add(chapter,turn,(lead.bottom+last.top)/2);
+          add(chapter,more.at,last.middle);
+        }
+        const next=passages[chapter+1];
+        const seam=next?(last.bottom+next[0].top)/2:last.bottom+height/2+2;
+        const drift=Math.min(height*.11,last.height*.34,(seam-last.middle)*.48);
+        add(chapter,more?more.at+.08:.48,last.middle+drift);
+        if (next) {
+          const [begin,end]=timeline[chapter].cut;
+          add(chapter,(begin+end)/2,seam);
+        } else {
+          add(chapter,.90,seam);
+          add(chapter,1,seam);
+        }
+      });
+      // Shape-preserving cubic interpolation keeps velocity continuous through every stanza and chapter.
+      const speeds=stops.slice(1).map((stop,i)=>(stop.y-stops[i].y)/(stop.time-stops[i].time));
+      stops[0].slope=speeds[0];
+      for (let i=1;i<stops.length-1;i++) {
+        const before=speeds[i-1],after=speeds[i];
+        if (before<=0||after<=0) continue;
+        const a=stops[i].time-stops[i-1].time,b=stops[i+1].time-stops[i].time;
+        stops[i].slope=3*(a+b)/((2*b+a)/before+(b+2*a)/after);
+      }
+      stops.at(-1).slope=speeds.at(-1);
+      readingStops=stops;lastReadingShift=NaN;
+      paintReading(shownOffset);
+    }
+    function paintReading(offset) {
+      if (!readingStops.length||reduced.matches) return;
+      const chapter=Math.min(sceneCount,Math.floor(offset));
+      const time=chapterStarts[chapter]+timeline[chapter].duration*clamp(offset-chapter);
+      let i=1;
+      while(i<readingStops.length-1&&time>readingStops[i].time) i++;
+      const a=readingStops[i-1],b=readingStops[i],span=b.time-a.time;
+      const t=clamp((time-a.time)/span),u=1-t;
+      const y=(1+2*t)*u*u*a.y+t*u*u*span*a.slope+t*t*(3-2*t)*b.y-t*t*u*span*b.slope;
+      const shift=Math.round((readingHeight/2-y)*100)/100;
+      if (shift!==lastReadingShift) {
+        readingTrack.style.transform='translate3d(0,'+shift+'px,0)';
+        lastReadingShift=shift;
+      }
+    }
+    const readingResize=new ResizeObserver(measureReading);
+    readingResize.observe(readingWindow);readingResize.observe(readingTrack);
+    document.fonts?.ready.then(measureReading);
+
+    function luminance(rgb) {
+      const linear=rgb.map(n=>{const v=n/255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4;});
+      return .2126*linear[0]+.7152*linear[1]+.0722*linear[2];
+    }
+    const readingPalettes=new Map(slots.map(entry=>[entry.ink,{
+      paper:channels(entry.paper),ink:luminance(channels(entry.ink)),quiet:luminance(channels(entry.quiet))
+    }]));
+    let customReadingInk=false;
+    function readingContrast(a,b,weight) {
+      const left=readingPalettes.get(a.ink),right=readingPalettes.get(b.ink);
+      if (weight===0||weight===1||(left.ink>.5)===(right.ink>.5)) {
+        if (customReadingInk) {
+          readingWindow.style.removeProperty('--reading-ink');readingWindow.style.removeProperty('--reading-quiet');
+          customReadingInk=false;
+        }
+        return;
+      }
+      // The window sits over the paper. Pick ink against the actual mixed daylight and lamplight.
+      const paper=luminance(left.paper.map((c,i)=>lerp(c,right.paper[i],weight)));
+      const ratio=color=>(Math.max(color,paper)+.05)/(Math.min(color,paper)+.05);
+      const useLeft=ratio(left.ink)>=ratio(right.ink);
+      const palette=useLeft?left:right, scene=useLeft?a:b;
+      const ink=ratio(palette.ink)>=4.5?'#'+scene.ink:(ratio(0)>ratio(1)?'#000':'#fff');
+      readingWindow.style.setProperty('--reading-ink',ink);
+      readingWindow.style.setProperty('--reading-quiet',ratio(palette.quiet)>=4.5?'#'+scene.quiet:ink);
+      customReadingInk=true;
+    }
+
+
+
+    const indexButtons = entries.map((entry, index) => {
+      const item = tag('li');
+      const button = tag('button', '', 'chapter-link');
+      button.type = 'button';
+      button.setAttribute('aria-current', 'false');
+      const preview = Object.assign(new Image(), { src: entry.photo || blankPhoto, alt: '', loading: 'lazy' });
+      button.append(preview, tag('span', entry.title, 'chapter-title'), tag('span', entry.age, 'chapter-age'));
+      button.addEventListener('click', () => {
+        indexDialog.close();
+        goTo(index + 1);
+      });
+      item.append(button);
+      indexList.append(item);
+      return button;
+    });
+
+    function setReading(index) {
+      diaryIndex = index;
+      document.dispatchEvent(new Event('buding-page'));
+      const entry = entries[index];
+      diaryDialog.style.setProperty('--reading-paper','#'+entry.paper);
+      diaryDialog.style.setProperty('--reading-ink','#'+entry.ink);
+      diaryDialog.querySelector('h2').textContent = entry.title;
+      diaryDialog.querySelector('.scene-date').textContent = dateLabel(entry);
+      const photo = diaryDialog.querySelector('img');
+      photo.hidden = !entry.photo; if (entry.photo) photo.src = entry.photo; else photo.removeAttribute("src");
+      photo.alt = entry.alt;
+      diaryDialog.querySelector('.diary-text').replaceChildren(...entry.paragraphs.map(paragraph));
+      diaryDialog.querySelector('.diary-previous').disabled = index === 0;
+      diaryDialog.querySelector('.diary-following').disabled = index === entries.length - 1;
+      diaryDialog.scrollTop = 0;
+    }
+    function showReading(index) {
+      setReading(index);
+      diaryDialog.showModal();
+    }
+    diaryDialog.querySelector('.diary-previous').addEventListener('click', () => setReading(diaryIndex - 1));
+    diaryDialog.querySelector('.diary-following').addEventListener('click', () => setReading(diaryIndex + 1));
+    for (const dialog of [indexDialog, diaryDialog]) {
+      dialog.addEventListener('click', (event) => {
+        if(event.target===dialog){const r=dialog.getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)dialog.close();}
+      });
+    }
+    for (const button of document.querySelectorAll('.index-open')) {
+      button.addEventListener('click', () => {
+        indexButtons.forEach((chapter, index) => chapter.setAttribute('aria-current', String(current === index + 1)));
+        indexDialog.showModal();
+        const active = indexButtons[current - 1];
+        if (active) active.focus();
+      });
+    }
+
+    const plain = document.querySelector('.plain');
+    for (const [index, entry] of entries.entries()) {
+      const article = tag('article');
+      article.id = 'chapter-' + (index + 1);
+      article.tabIndex = -1;
+      article.style.setProperty('--reading-paper','#'+entry.paper);
+      article.style.setProperty('--reading-ink','#'+entry.ink);
+      article.append(
+        tag('p', dateLabel(entry), 'scene-date'),
+        tag('h2', entry.title),
+        Object.assign(new Image(), { src: entry.photo || blankPhoto, alt: entry.alt, width: 760, height: 504, loading: 'lazy' }),
+        ...entry.paragraphs.map(paragraph)
+      );
+      plain.append(article);
+    }
+
+    function setScene(index) {
+      current = index;
+      document.dispatchEvent(new Event('buding-page'));
+      const entry = scenes[index];
+      stage.toggleAttribute('data-cover', index === 0);
+      stage.dataset.side = entry.side;
+      stage.dataset.chapter = String(index);
+      exposeReading(index);
+      stage.querySelector('.primary-label').textContent = index ? '读这篇日记' : '开始翻阅';
+      position.hidden = previous.hidden = following.hidden = index === 0;
+      position.querySelector('output').textContent = index + ' / ' + sceneCount;
+      progressTrack.setAttribute('aria-valuemax', String(sceneCount));
+      progressTrack.setAttribute('aria-valuenow', String(index));
+      following.textContent = index === sceneCount ? '逛相册' : '下一篇';
+    }
+    function movieLength() {
+      return Math.max(1, movie.offsetHeight - stage.offsetHeight);
+    }
+    function goTo(index, smooth = true) {
+      if (index > sceneCount) {
+        openFeed(following);
+        return;
+      }
+      const destination = Math.max(0, index);
+      if (reduced.matches) {
+        setScene(destination);
+        if (destination) {
+          const article = document.querySelector('#chapter-' + destination);
+          article.focus({ preventScroll: true });
+          article.scrollIntoView({ behavior: 'auto' });
+        } else {
+          scrollTo({ top: 0, behavior: 'auto' });
+        }
+        return;
+      }
+      if (Math.abs(destination-current)>1) smooth=false;
+      const timing = timeline[destination];
+      const start = chapterStarts[destination] + (destination ? timing.duration * (timing.landing ?? .18) : 0);
+      scrollTo({ top: Math.round(movieLength() * start / fullDuration), behavior: smooth ? 'smooth' : 'auto' });
+      if(!smooth)shownOffset=chapterOffset();
+      schedule();
+    }
+    document.addEventListener('keydown',e=>{
+      if(currentView!=='story'||e.repeat||e.defaultPrevented||e.altKey||e.metaKey||e.ctrlKey||reduced.matches||scrollY>=movie.offsetHeight||document.querySelector('dialog[open],:popover-open')||e.target.closest('input,textarea,button,[contenteditable=true]'))return;
+      if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();goTo(current+(e.key==='ArrowRight'?1:-1))}
+    });
+    stage.querySelector('.logo').addEventListener('click', event => { event.preventDefault(); goTo(0); });
+    document.querySelector('.restart').addEventListener('click', () => {
+      navigate({view:'story', ...emptySelection}, {place:{y:0}, replace:true});
+      primary.focus({preventScroll:true});
+    });
+    primary.addEventListener('click', () => current ? showReading(current - 1) : goTo(1));
+    previous.addEventListener('click', () => goTo(current - 1));
+    following.addEventListener('click', () => goTo(current + 1));
+
+    function syncMotion(prepareRenderer = true) {
+      if (currentView !== 'story') return;
+      const still = reduced.matches;
+      plain.hidden = !still;
+      movie.classList.toggle('is-animated', !still);
+      measureStage();
+      shownOffset = chapterOffset();
+      if (still) {
+        setScene(0);
+        readingContrast(cover,cover,0);
+        canvas.hidden = true;
+        stage.classList.remove('webgl');
+        paintFallback(cover, entries[0] ?? cover, 0, 0);
+        paintSkin(cover, entries[0] ?? cover, 0);
+        refreshSound();
+      } else {
+        if (renderer) {
+          canvas.hidden = false;
+          stage.classList.add('webgl');
+        } else if (prepareRenderer) {
+          startWebGL();
+        }
+      }
+      schedule();
+    }
+    reduced.addEventListener('change', syncMotion);
+
+
+    function photoFocus(scene) {
+      return scene.focus;
+    }
+
+    function artFrame(scene) {
+      const layout = framing[scene.id];
+      const ratio = viewportWidth / Math.max(1,viewportHeight);
+      let frame;
+      if (mobile.matches) {
+        const width = scene.cover ? 1.18 : 1.12;
+        const aspect = scene.cover ? 1.22 : layout.portrait;
+        const height = Math.min(scene.cover ? .63 : .565, width * ratio / (aspect*.83));
+        frame = [(1-width)/2,scene.cover ? .058 : .056,width,height];
+      } else {
+        frame = layout.frame.slice();
+        // On a very wide screen keep paws and ears within the lens.
+        const widest = frame[3] * 1.78 / ratio;
+        if (frame[2] > widest) {
+          frame[0] += (frame[2]-widest) * .76;
+          frame[2] = widest;
+        }
+      }
+      return frame;
+    }
+
+    function lens(scene,frame) {
+      const aspect = frame[2]*viewportWidth / (frame[3]*viewportHeight);
+      const fitX = Math.min(1,aspect/(760/504)), fitY = Math.min(1,(760/504)/aspect);
+      const focus = photoFocus(scene);
+      return [fitX,fitY,Math.max(fitX/2,Math.min(1-fitX/2,focus[0])),
+                        Math.max(fitY/2,Math.min(1-fitY/2,focus[1]))];
+    }
+
+    // One small opacity map is shared by WebGL and the ordinary photographic view.
+    // Feather the surroundings in page coordinates, then recover details in photo coordinates.
+    const matteCache = new Map();
+    function sceneMatte(scene,frame) {
+      if (matteCache.has(scene)) return matteCache.get(scene);
+      const w = 384, h = Math.max(144,Math.round(w*frame[3]*viewportHeight/(frame[2]*viewportWidth)));
+      const surface = Object.assign(document.createElement('canvas'),{width:w,height:h});
+      const ctx = surface.getContext('2d');
+      function gradient(x1,y1,x2,y2,stops) {
+        const g = ctx.createLinearGradient(x1,y1,x2,y2);
+        for (const [offset,alpha] of stops) g.addColorStop(offset,'rgba(0,0,0,'+alpha+')');
+        ctx.fillStyle=g;ctx.fillRect(0,0,w,h);
+      }
+      if(mobile.matches){
+        gradient(0,0,0,h,[[0,.04],[.12,.90],[.22,1],[.68,1],[.81,.88],[.92,.33],[1,0]]);
+      } else {
+        const end = scene.id===8 ? .62 : .50;
+        gradient(0,h*.54,w,h*.45,[[0,0],[.10,.02],[.18,.14],[.33,.60],[end,.985],[.71,1],[1,1]]);
+      }
+      const [fx,fy,ax,ay]=lens(scene,frame);
+      const points = scene===rainView ? [[.49,.44,.20,.35],[.48,.76,.24,.21]]
+        : scene.cover ? [[.54,.42,.24,.32],[.42,.65,.31,.24]] : framing[scene.id].keep;
+      for(const [x,y,rx,ry] of points){
+        ctx.save();
+        ctx.translate((.5+(x-ax)/fx)*w,(.5+(y-ay)/fy)*h);
+        ctx.scale(rx*w/fx,ry*h/fy);
+        const spot=ctx.createRadialGradient(0,0,0,0,0,1);
+        spot.addColorStop(0,'#000');spot.addColorStop(.36,'#000');spot.addColorStop(.65,'#000c');spot.addColorStop(.87,'#0004');
+        spot.addColorStop(1,'#0000');ctx.fillStyle=spot;ctx.fillRect(-1,-1,2,2);
+        ctx.restore();
+      }
+      // Short edge fades join ambient light without cutting a protected feature at a hard border.
+      ctx.globalCompositeOperation='destination-in';
+      if (!mobile.matches){
+        gradient(0,0,w,h*.06,[[0,0],[.09,.12],[.19,.54],[.30,.94],[.39,1],[1,1]]);
+      }
+      // These two photographs put small, important details close to the writing side.
+      const detail = scene.id===5
+        ? 'M105 181 Q135 190 159 209 Q203 163 263 153 L291 111 Q297 134 297 164 Q331 208 330 256 Q321 335 296 359 Q256 369 220 337 Q173 346 149 313 Q122 280 121 247Z M173 354 Q195 346 224 359 L236 386 Q202 409 174 392Z'
+        : scene.id===8
+          ? 'M533 88 Q551 98 569 122 Q612 108 638 121 Q663 88 692 78 L689 132 Q714 197 681 243 Q655 272 610 267 Q549 272 523 225 Q499 179 526 139Z M430 315 Q488 297 543 317 Q568 342 580 375 Q557 404 507 391 Q478 378 454 353Z M163 367 Q193 337 211 354 Q224 368 220 383 Q255 370 266 398 Q254 420 218 433 L176 437Z'
+          : null;
+      if(detail){
+        ctx.save();ctx.globalCompositeOperation='source-over';
+        ctx.translate(w*(.5-ax/fx),h*(.5-ay/fy));
+        ctx.scale(w/(760*fx),h/(504*fy));
+        ctx.filter='blur(7px)';ctx.fillStyle='rgba(0,0,0,.91)';ctx.fill(new Path2D(detail));
+        ctx.restore();
+      }
+      gradient(0,0,w,0,[[0,0],[.028,.67],[.065,1],[.94,1],[.985,.56],[1,0]]);
+      gradient(0,0,0,h,mobile.matches ? [[0,0],[.052,.80],[.10,1],[.84,1],[.94,.60],[1,0]]
+        : [[0,0],[.065,.73],[.135,1],[.84,1],[.94,.78],[1,0]]);
+      const sample=document.createElement('canvas');sample.width=48;sample.height=Math.max(16,Math.round(48*h/w));
+      const probe=sample.getContext('2d');probe.drawImage(surface,0,0,sample.width,sample.height);
+      const pixels=probe.getImageData(0,0,sample.width,sample.height).data;
+      const result={surface,url:null,visible(x,y){
+        const col=Math.floor(x*sample.width),row=Math.floor(y*sample.height);
+        return col>=0&&col<sample.width&&row>=0&&row<sample.height&&pixels[(row*sample.width+col)*4+3]>91;
+      }};
+      matteCache.set(scene,result);return result;
+    }
+
+
+    function paintSkin(a, b, weight) {
+      stage.style.setProperty('--paper', mixColor(a.paper, b.paper, weight));
+      stage.style.setProperty('--ink', mixColor(a.ink, b.ink, weight));
+      stage.style.setProperty('--quiet', mixColor(a.quiet, b.quiet, weight));
+      stage.style.setProperty('--room-light',mixColor(a.wash,b.wash,weight));
+    }
+    function maskUrl(matte){
+      if(!matte.url) matte.url='url("'+matte.surface.toDataURL()+'")';
+      return matte.url;
+    }
+    const fallbackMattes = new WeakMap();
+    function paintFallback(a,b,travel,blend) {
+      for(const [index,scene] of [a,b].entries()) {
+        const image=fallback[index], frame=artFrame(scene);
+        const photo=String(scene.photoIndex??scene.id);
+        const pass=image.parentElement;
+        if(image.dataset.scene!==photo) {
+          image.src=scene.photo;image.dataset.scene=photo;
+          pass.style.background='radial-gradient(ellipse at 66% 52%,color-mix(in srgb,#'+scene.wash+' 15%,#'+scene.paper+'),#'+scene.paper+' 80%)';
+        }
+        if(index) pass.style.maskPosition=(100*(1-blend))+'% 50%';
+        const matte=sceneMatte(scene,frame);
+        if (fallbackMattes.get(image)===matte) continue;
+        fallbackMattes.set(image,matte);
+        const [fx,fy,ax,ay]=lens(scene,frame);
+        const px=fx>.999?50:100*(ax-fx/2)/(1-fx);
+        const py=fy>.999?50:100*(ay-fy/2)/(1-fy);
+        Object.assign(image.style,{
+          left:frame[0]*100+'%',top:frame[1]*100+'%',width:frame[2]*100+'%',height:frame[3]*100+'%',
+          objectPosition:px+'% '+py+'%',maskImage:maskUrl(matte)
+        });
+      }
+    }
+
+
+
+    function schedule() {
+      if (currentView !== 'story' || scheduled || reduced.matches || document.hidden) return;
+      if (scrollY < movieEnd || wasOnscreen) scheduled = requestAnimationFrame(tick);
+    }
+    function measureStage() {
+      matteCache.clear();
+      viewportWidth = stage.clientWidth;
+      viewportHeight = stage.clientHeight;
+      movieEnd = movie.offsetHeight;
+      measureFeedStart();
+      scrollLength = Math.max(1, movieEnd - viewportHeight);
+      renderedOffset = NaN;
+      paintedChapter = -1;
+      measureReading();
+    }
+    function chapterOffset() {
+      const distance = clamp(scrollY / scrollLength) * fullDuration;
+      const chapter = chapterStarts.findIndex((start) => start > distance) - 1;
+      if (chapter < 0) return timeline.length;
+      return chapter + (distance - chapterStarts[chapter]) / timeline[chapter].duration;
+    }
+    function chapterBlend(chapter, travel) {
+      if (chapter === sceneCount) return 0;
+      const [from,to]=timeline[chapter].cut;
+      return clamp((travel-from)/(to-from));
+    }
+    function development(chapter, travel) {
+      const paint = timeline[chapter].paint;
+      return paint ? lerp(paint[0], 1, ease(0, paint[1], travel)) : 1;
+    }
+    function cameraTravel(chapter, travel) {
+      if (scenes[chapter]?.id === 5 || chapter === sceneCount) return 0;
+      if (rainChapter && chapter === rainChapter && travel >= timeline[chapter].cut[0]) return travel-timeline[chapter].cut[0];
+      return travel;
+    }
+    function frameAt(chapter, travel, cut) {
+      const a = scenes[chapter];
+      const b = scenes[chapter + 1] ?? a;
+      if (rainChapter && chapter === rainChapter && travel < timeline[chapter].cut[0]) {
+        return { a:rainView, b:a, blend:clamp((travel-.10)/.40),
+          paintA:development(chapter,travel), paintB:1 };
+      }
+      return { a, b: rainChapter && chapter + 1 === rainChapter ? rainView : b, blend: cut,
+        paintA:1, paintB:development(Math.min(chapter + 1, sceneCount),0) };
+    }
+    let storyFrameHook=null, storyMaterial=null, materialDirty=false, touchScene=null;
+    function tick(now) {
+      scheduled = 0;
+      if (currentView !== 'story' || document.hidden || reduced.matches || document.querySelector('dialog[open]')) return;
+      const target = chapterOffset();
+      if (scrollY >= movieEnd) {
+        if (wasOnscreen) { paintedChapter = -1; refreshSound(); }
+        shownOffset = target;
+        renderedOffset = NaN;
+        wasOnscreen = false;
+        return;
+      }
+      // A fling can cross several chapters. Traverse the distance continuously, including the first frame after resting.
+      const interval=now-previousFrameTime;
+      const elapsed=!previousFrameTime||interval>450?1000/60:Math.min(110,interval);
+      previousFrameTime=now;
+      const remaining=target-shownOffset;
+      const distance=Math.abs(remaining);
+      const response=1-Math.exp(-elapsed/84);
+      // Let a nearby dissolve play through. A long fling catches up to the reader's position.
+      const catchUp=ease(.92,3.15,distance);
+      const limit=elapsed*lerp(.00076,.0100,catchUp);
+      const step=Math.sign(remaining)*Math.min(distance*response,limit);
+      shownOffset=distance<.00035?target:shownOffset+step;
+
+      const chapter = Math.min(sceneCount, Math.floor(shownOffset));
+      const travel = shownOffset - chapter;
+      const cut = chapterBlend(chapter,travel);
+      const handedOff = cut >= .50;
+      const index = handedOff ? chapter + 1 : chapter;
+      const { a, b, blend, paintA, paintB } = frameAt(chapter, travel, cut);
+      const camera = cameraTravel(chapter,travel);
+      const changed = shownOffset !== renderedOffset;
+      if (index !== current || !wasOnscreen) {
+        setScene(index);
+        if (renderer) paintSkin(scenes[index], scenes[index], 0);
+      }
+      const rainfall = lerp(a.rain, b.rain, blend);
+      if (chapter !== paintedChapter || blend !== paintedBlend) {
+        if (!renderer) paintSkin(a, b, blend);
+        else if(blend>0&&blend<1){
+          stage.style.setProperty('--paper',mixColor(a.paper,b.paper,blend));
+        }else{
+          stage.style.setProperty('--paper','#'+(blend<.5?a:b).paper);
+        }
+        readingContrast(a,b,blend);
+        if (route?.view !== 'feed') fadeSound(rainfall, .74);
+        paintedChapter = chapter;
+        paintedBlend = blend;
+      }
+      if (changed) {
+        paintReading(shownOffset);
+        progressFill.style.setProperty('--progress-ratio', Math.min(1, shownOffset / Math.max(1,sceneCount)));
+        if (!renderer) paintFallback(a, b, camera, blend);
+        renderedOffset = shownOffset;
+      }
+      wasOnscreen = true;
+      const moving = Math.abs(remaining) > .003;
+      if (renderer && (changed || materialDirty || moving !== lastMoving)) {
+        renderer(a, b, camera, blend, now, paintA, paintB, moving);
+        lastMoving = moving;materialDirty=false;
+      }
+      if(storyFrameHook)storyFrameHook(a,b,blend,camera);
+      if(shownOffset!==target)schedule();
+    }
+    addEventListener('scroll', schedule, { passive: true });
+    addEventListener('resize', () => {
+      if (currentView !== 'story') return;
+      measureStage();
+      if(reduced.matches) paintFallback(cover,entries[0] ?? cover,0,0);
+      schedule();
+    });
+    document.addEventListener('visibilitychange', schedule);
+
+    const vertexSource = `
+      attribute vec2 point;
+      varying vec2 uv;
+      void main() {
+        uv = point * vec2(.5, -.5) + .5;
+        gl_Position = vec4(point, 0., 1.);
+      }
+    `;
+    const paintSource = `
+      precision mediump float;
+      varying vec2 uv;
+      uniform sampler2D photo, noiseMap, regionMask, framingMask;
+      uniform vec4 frame, subject;
+      uniform vec3 paper, wash, tone;
+      uniform vec2 focus, viewportSize;
+      uniform float compact, masked;
+      void main() {
+        vec2 p = (uv-frame.xy)/frame.zw;
+        float aspect = frame.z * viewportSize.x / (frame.w * viewportSize.y);
+        vec2 fit = min(vec2(aspect / 1.50794, 1.50794 / aspect), 1.);
+        vec2 src = clamp(focus,fit*.5,1.-fit*.5)+(p-.5)*fit;
+        float inside = step(0.,min(p.x,p.y))*step(max(p.x,p.y),1.);
+        float density = texture2D(framingMask,clamp(p,0.,1.)).a * inside;
+        vec2 lamp = vec2(mix(.74,.28,tone.z),.51);
+        float light = exp(-2.3*dot((uv-lamp)*vec2(1.4,.9),(uv-lamp)*vec2(1.4,.9)));
+        vec3 room = mix(paper,wash,.145*light);
+        float grain = texture2D(noiseMap,uv*viewportSize/78.).r-.5;
+        room += grain*.009;
+        vec3 emulsion = texture2D(photo,clamp(src,0.,1.)).rgb;
+        float localGrain = texture2D(noiseMap,src*vec2(1.9,1.4)).r-.5;
+        float textureEdge = (dot(emulsion,vec3(.21,.72,.07))-.47)*.14+localGrain*.082;
+        density=clamp(density+4.*density*(1.-density)*textureEdge,0.,1.);
+        float foreground = 1.-smoothstep(.57,1.18,length((src-subject.xy)/subject.zw));
+        if (masked>.5) foreground=max(foreground,texture2D(regionMask,clamp(src,0.,1.)).g);
+        gl_FragColor=vec4(mix(room,emulsion,density),density*(.32+.68*foreground));
+      }
+    `;
+
+
+
+    const filmSource = `
+      precision mediump float;
+      varying vec2 uv;
+      uniform sampler2D layerA, layerB, noiseMap, maskA, maskB;
+      uniform vec4 frameA, frameB;
+      uniform vec3 shotA, shotB;
+      uniform vec2 weatherA, weatherB;
+      uniform vec3 currentPaper, nextPaper, pigmentA, pigmentB;
+      uniform vec2 pivot, viewportSize, focusA, focusB;
+      uniform vec2 revealA, revealB;
+      uniform float blend, travel, time, direction, washKind, uncropped;
+      uniform vec2 touchLayers;
+      uniform sampler2D touchPaint, touchOriginal;
+      float hash(vec2 p) {
+        p = fract(p * vec2(.1031, .11369));
+        p += dot(p, p.yx + 19.19);
+        return fract((p.x + p.y) * p.x);
+      }
+      float noise(vec2 p) { return texture2D(noiseMap, p / 64.).r; }
+      float pigment(vec2 p) {
+        return .54 * noise(p) + .27 * noise(p * 2.07 + 3.4)
+          + .13 * noise(p * 4.6 + 7.2) + .06 * noise(p * 11.1);
+      }
+      vec3 image(sampler2D painting, sampler2D regionMask, vec4 frame, vec3 shot, vec2 weather,
+                 float progress, vec2 focus, vec2 reveal, vec3 paper, vec3 wash, float touchActive) {
+        vec2 center = frame.xy + frame.zw * .5;
+        vec4 still = texture2D(painting, vec2(uv.x, 1. - uv.y));
+        float depth = still.a;
+        float push = progress * (2. - progress);
+        vec2 drift = shot.xy * push;
+        vec2 pushIn = (uv - center) * (shot.z * push);
+        vec2 shifted = uv - drift - pushIn;
+        vec3 color = still.rgb;
+        if (progress > .0005) {
+          color = texture2D(painting, vec2(shifted.x, 1. - shifted.y)).rgb;
+        }
+        vec2 p = (shifted - frame.xy) / frame.zw;
+        if (depth > .016 && reveal.y > .5 && reveal.x < .998) {
+          float aspect = frame.z * viewportSize.x / (frame.w * viewportSize.y);
+          vec2 fitted = min(vec2(aspect / 1.5079, 1.5079 / aspect), 1.);
+          vec2 sampleAt = clamp(focus, fitted * .5, 1. - fitted * .5) + (p - .5) * fitted;
+          vec4 areas = texture2D(regionMask, sampleAt);
+          float flow = .72 * noise(sampleAt * vec2(13., 9.)) + .28 * noise(sampleAt * 27. + 2.8);
+          float delay = mix(.55, .135, areas.r);
+          delay = mix(delay, .39, areas.g * .76) + (flow - .5) * .19;
+          float pigmentCover = smoothstep(delay - .15, delay + .16, reveal.x);
+          vec3 flatColor = mix(wash, vec3(.73, .55, .40), areas.g * .74);
+          vec3 colorWash = mix(mix(paper, flatColor * (.56 + .72 * areas.a), .67), color, .30);
+          float detailStart = delay + .055 + areas.b * .24;
+          float clarity = smoothstep(detailStart, min(.985, detailStart + .19), reveal.x);
+          vec3 developing = mix(mix(color, colorWash, .32), color, clarity);
+          float underpainting = smoothstep(.055, .50, reveal.x) * smoothstep(.02, .22, depth);
+          vec3 ground = mix(color, colorWash, .22 + .08 * underpainting);
+          float edge = 4. * pigmentCover * (1. - pigmentCover);
+          vec3 painted = mix(ground, developing, pigmentCover) - edge * .013 * (0.5 + flow);
+          color = mix(color, painted, smoothstep(.016, .19, depth));
+        }
+        if (weather.x > .01) {
+          float band = exp(-abs(p.y + .32 * p.x - mix(.29, .62, push)) * 6.);
+          color += vec3(1., .57, .19) * weather.x * band * depth;
+        }
+        if (weather.y > .01) {
+          float softLight = exp(-length((p - vec2(.28, .66)) * vec2(1.8, 1.2)) * 2.5);
+          color += vec3(1., .52, .21) * depth * softLight * weather.y * (.68 + .32 * sin(time * .76));
+        }
+        if(touchActive>.5){
+          float aspect=frame.z*viewportSize.x/(frame.w*viewportSize.y);
+          vec2 fit=uncropped>.5?vec2(1.):min(vec2(aspect/1.5079,1.5079/aspect),1.);
+          vec2 sourceUv=clamp(focus,.5*fit,1.-.5*fit)+(p-.5)*fit;
+          vec4 stroke=texture2D(touchPaint,clamp(sourceUv,0.,1.));
+          vec3 src=texture2D(touchOriginal,clamp(sourceUv,0.,1.)).rgb;
+          float coverage=uncropped>.5?depth:smoothstep(.008,.30,depth);
+          float inside=step(0.,min(sourceUv.x,sourceUv.y))*step(max(sourceUv.x,sourceUv.y),1.);
+          color+=(stroke.rgb-src)*stroke.a*coverage*inside;
+        }
+        return color;
+      }
+      vec4 finish(vec3 color, vec3 paper, float grain) {
+        float lowerMargin = .12 * smoothstep(.90, 1., uv.y);
+        return vec4(mix(color, paper, lowerMargin) + grain, 1.);
+      }
+      void main() {
+        float grain = (hash(floor(gl_FragCoord.xy)) - .5) * .006;
+        if (blend <= .002) {
+          gl_FragColor = finish(image(layerA, maskA, frameA, shotA, weatherA, travel, focusA, revealA, currentPaper, pigmentA, touchLayers.x), currentPaper, grain);
+          return;
+        }
+        if (blend >= .998) {
+          gl_FragColor = finish(image(layerB, maskB, frameB, shotB, weatherB, 0., focusB, revealB, nextPaper, pigmentB, touchLayers.y), nextPaper, grain);
+          return;
+        }
+        float horizontal = mix(uv.x, 1. - uv.x, direction);
+        float front = .85 * horizontal + .15 * uv.y;
+        if (washKind > .5 && washKind < 1.5) {
+          vec2 far = max(pivot, 1. - pivot);
+          front = length(uv - pivot) / length(far);
+        } else if (washKind > 1.5 && washKind < 2.5) {
+          front = .56 * horizontal + .44 * uv.y;
+        } else if (washKind > 2.5) {
+          front = .47 * horizontal + .53 * (1. - uv.y);
+        }
+        vec2 layerUv=vec2(uv.x,1.-uv.y);
+        float aDepth=texture2D(layerA,layerUv).a, bDepth=texture2D(layerB,layerUv).a;
+        float detail=smoothstep(.27,.80,max(aDepth,bDepth));
+        // A broad, irregular edge carries the new room across the frame. Keep facial detail legible.
+        float grainField=noise(uv*vec2(5.4,3.5))-.5;
+        float arrival=clamp(.09+.74*front+.095*detail+.09*grainField,.12,.86);
+        float feather=mix(.43,.255,detail);
+        float flood=smoothstep(max(0.,arrival-feather),min(1.,arrival+feather),blend);
+        vec3 room=mix(currentPaper,nextPaper,blend);
+        vec3 color;
+        if(flood<.999){
+          color=image(layerA,maskA,frameA,shotA,weatherA,travel,focusA,revealA,currentPaper,pigmentA,touchLayers.x);
+          color+=(room-currentPaper)*(1.-smoothstep(.005,.28,aDepth));
+        }
+        if(flood>.001){
+          vec3 incoming=image(layerB,maskB,frameB,shotB,weatherB,0.,focusB,revealB,nextPaper,pigmentB,touchLayers.y);
+          incoming+=(room-nextPaper)*(1.-smoothstep(.005,.28,bDepth));
+          color=flood>=.999?incoming:mix(color,incoming,flood);
+        }
+        gl_FragColor = finish(color, mix(currentPaper, nextPaper, blend), grain);
+      }
+    `;
+
+    function compile(gl, type, source) {
+      const shader = gl.createShader(type);
+      gl.shaderSource(shader, source);
+      gl.compileShader(shader);
+      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(shader));
+      return shader;
+    }
+    // Sample the same smooth noise field for paper, paint edges, and chapter transitions.
+    function uploadNoiseMap(gl) {
+      const period = 64;
+      const subdivisions = 8;
+      const size = period * subdivisions;
+      const cells = new Uint8Array(period * period);
+      let seed = 141421;
+      for (let index = 0; index < cells.length; index++) {
+        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+        cells[index] = seed >>> 24;
+      }
+      const field = new Uint8Array(size * size);
+      const cell = (x, y) => cells[(y % period) * period + x % period];
+      for (let y = 0; y < size; y++) {
+        const cellY = Math.floor(y / subdivisions);
+        const weightY = ease(0, 1, (y % subdivisions + .5) / subdivisions);
+        for (let x = 0; x < size; x++) {
+          const cellX = Math.floor(x / subdivisions);
+          const weightX = ease(0, 1, (x % subdivisions + .5) / subdivisions);
+          const upper = lerp(cell(cellX, cellY), cell(cellX + 1, cellY), weightX);
+          const lower = lerp(cell(cellX, cellY + 1), cell(cellX + 1, cellY + 1), weightX);
+          field[y * size + x] = Math.round(lerp(upper, lower, weightY));
+        }
+      }
+      gl.activeTexture(gl.TEXTURE2);
+      gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, size, size, 0, gl.LUMINANCE, gl.UNSIGNED_BYTE, field);
+    }
+    function drawRegionMask(paths, photo) {
+      const surface = document.createElement('canvas');
+      surface.width = 380;
+      surface.height = 252;
+      const context = surface.getContext('2d', { willReadFrequently: true });
+      context.filter = 'blur(8px)';
+      context.drawImage(photo, 0, 0, surface.width, surface.height);
+      const blurred = context.getImageData(0, 0, surface.width, surface.height).data;
+      context.filter = 'none';
+      context.fillStyle = '#000';
+      context.fillRect(0, 0, surface.width, surface.height);
+      context.scale(.5, .5);
+      context.globalCompositeOperation = 'lighter';
+      const colors = ['#f00', '#0f0', '#00f'];
+      paths.forEach((region, index) => {
+        context.filter = index === 0 ? 'blur(6px)' : 'blur(3px)';
+        context.fillStyle = colors[index];
+        context.fill(new Path2D(region));
+      });
+      const masks = context.getImageData(0, 0, surface.width, surface.height).data;
+      for (let index = 0; index < masks.length; index += 4) {
+        masks[index + 3] = .213 * blurred[index] + .715 * blurred[index + 1] + .072 * blurred[index + 2];
+      }
+      return { width: surface.width, height: surface.height, pixels: new Uint8Array(masks) };
+    }
+    function buildRenderer(gl) {
+      const vertex = compile(gl, gl.VERTEX_SHADER, vertexSource);
+      const quad = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, quad);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+
+      function createPass(source, names) {
+        const program = gl.createProgram();
+        const fragment = compile(gl, gl.FRAGMENT_SHADER, source);
+        gl.attachShader(program, vertex);
+        gl.attachShader(program, fragment);
+        gl.bindAttribLocation(program, 0, "point");
+        gl.linkProgram(program);
+        gl.deleteShader(fragment);
+        if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program));
+        const uniforms = Object.fromEntries(names.map((name) => [name, gl.getUniformLocation(program, name)]));
+        gl.useProgram(program);
+        gl.uniform1i(uniforms.noiseMap, 2);
+        return { program, uniforms };
+      }
+      const paint = createPass(paintSource, ["photo", "noiseMap", "regionMask", "frame", "subject", "paper", "wash",
+        "tone", "focus", "viewportSize", "compact", "masked", "framingMask"]);
+      gl.uniform1i(paint.uniforms.photo, 0);
+      gl.uniform1i(paint.uniforms.framingMask, 7);
+      gl.uniform1i(paint.uniforms.regionMask, 3);
+      const film = createPass(filmSource, ["layerA", "layerB", "noiseMap", "frameA", "frameB", "shotA", "shotB",
+        "weatherA", "weatherB", "currentPaper", "nextPaper", "pigmentA", "pigmentB", "maskA", "maskB",
+        "revealA", "revealB", "focusA", "focusB", "viewportSize", "pivot", "travel", "blend", "time", "direction", "washKind","touchLayers","uncropped","touchPaint","touchOriginal"]);
+      gl.uniform1i(film.uniforms.layerA, 0);
+      gl.uniform1i(film.uniforms.layerB, 1);
+      gl.uniform1i(film.uniforms.maskA, 3);
+      gl.uniform1i(film.uniforms.maskB, 4);
+      gl.uniform1i(film.uniforms.touchPaint,5);gl.uniform1i(film.uniforms.touchOriginal,6);
+      gl.deleteShader(vertex);
+      gl.enableVertexAttribArray(0);
+      gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+
+      function texture() {
+        const value = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, value);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        return value;
+      }
+      const photosGL = photos.map((image) => {
+        const value = texture();
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, image);
+        return value;
+      });
+      uploadNoiseMap(gl);
+      gl.activeTexture(gl.TEXTURE3);
+      const blankMask = texture();
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+      const masks = new Map();
+      for (const [photo, paths] of regions) {
+        const regionMask = texture();
+        const { width, height, pixels } = drawRegionMask(paths, photos[photo]);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+        masks.set(photo, regionMask);
+      }
+      if (gl.getError() !== gl.NO_ERROR) throw Error("Texture upload failed.");
+
+      gl.activeTexture(gl.TEXTURE7);
+      const framingTexture = texture();
+      const materialTextures=[5,6].map(unit=>{
+        gl.activeTexture(gl.TEXTURE0+unit);const tex=texture();
+        gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(4));return tex;
+      });
+      let previousMaterial=null, previousPhoto=-1, allocated=false;
+      const takes = [...scenes, rainView];
+      const information = new Map(takes.map((scene) => {
+        const index = scene.cover ? 0 : scene.id + 1;
+        const sequenceIndex = scene === rainView ? rainChapter : scenes.indexOf(scene);
+        const photo = scene.photoIndex ?? scene.id;
+        return [scene, {
+          ...shots[index], index:sequenceIndex, photo,
+          camera: scene.id===9 ? [0, 0, 0] : shots[index].camera,
+          paper: channels(scene.paper).map((value) => value / 255),
+          pigment: channels(scene.wash).map((value) => value / 255),
+          mask: masks.get(photo),
+          weather: [index === 7 ? .13 : 0, index === 9 ? .12 : 0]
+        }];
+      }));
+      const layerCache = new Map();
+      const buffer = gl.createFramebuffer();
+      let pixelsWide = 0, pixelsHigh = 0, compact;
+      let warmPending = false;
+      let warmScenes = [];
+
+      function resize() {
+        const width = viewportWidth, height = viewportHeight;
+        const pixelBudget = (navigator.hardwareConcurrency||4)<=4 ? 650000 : 950000;
+        const ratio = Math.min(devicePixelRatio || 1, 1.5, Math.sqrt(pixelBudget / (width * height)));
+        const targetWidth = Math.max(1, Math.round(width * ratio));
+        const targetHeight = Math.max(1, Math.round(height * ratio));
+        if (pixelsWide === targetWidth && pixelsHigh === targetHeight && compact === mobile.matches) return;
+        pixelsWide = targetWidth;
+        pixelsHigh = targetHeight;
+        compact = mobile.matches;
+        for (const layer of layerCache.values()) gl.deleteTexture(layer.texture);
+        layerCache.clear();
+      }
+
+      function sceneLayer(scene) {
+        const cached = layerCache.get(scene);
+        if (cached) {
+          layerCache.delete(scene);
+          layerCache.set(scene, cached);
+          return cached;
+        }
+        if (layerCache.size === 5) {
+          const [oldest, unused] = layerCache.entries().next().value;
+          gl.deleteTexture(unused.texture);
+          layerCache.delete(oldest);
+        }
+        const details = information.get(scene);
+        const frame = artFrame(scene, 0);
+        gl.activeTexture(gl.TEXTURE0);
+        const surface = texture();
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, pixelsWide, pixelsHigh, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, buffer);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, surface, 0);
+        if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
+          gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+          throw Error("Unable to prepare the scene layer.");
+        }
+        gl.viewport(0, 0, pixelsWide, pixelsHigh);
+        gl.useProgram(paint.program);
+        gl.bindTexture(gl.TEXTURE_2D, photosGL[details.photo]);
+        gl.activeTexture(gl.TEXTURE3);
+        gl.bindTexture(gl.TEXTURE_2D, details.mask ?? blankMask);
+        const u = paint.uniforms;
+        gl.activeTexture(gl.TEXTURE7);
+        gl.bindTexture(gl.TEXTURE_2D,framingTexture);
+        gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,sceneMatte(scene,frame).surface);
+        gl.uniform1f(u.masked, Number(Boolean(details.mask)));
+        gl.uniform4fv(u.frame, frame);
+        gl.uniform4fv(u.subject, details.subject);
+        gl.uniform3fv(u.paper, details.paper);
+        gl.uniform3fv(u.wash, details.pigment);
+        gl.uniform3f(u.tone, scene.cover ? -.19 : scene.edge, 0, Number(scene.side === "right"));
+        gl.uniform2fv(u.focus, photoFocus(scene));
+        gl.uniform2f(u.viewportSize, pixelsWide, pixelsHigh);
+        gl.uniform1f(u.compact, Number(compact));
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        const layer = { texture: surface, frame, details };
+        layerCache.set(scene, layer);
+        return layer;
+      }
+
+      function prepareNeighbours() {
+        if (warmPending || !window.requestIdleCallback || !warmScenes.some((scene) => !layerCache.has(scene))) return;
+        warmPending = true;
+        requestIdleCallback((deadline) => {
+          warmPending = false;
+          if (renderer !== renderFrame || reduced.matches || document.hidden || deadline.timeRemaining() < 7) return;
+          const next = warmScenes.find((scene) => !layerCache.has(scene));
+          if (next) sceneLayer(next);
+          prepareNeighbours();
+        });
+      }
+
+      function renderFrame(a, b, drift, blend, now, paintA = 1, paintB = 1, moving = false) {
+        resize();
+
+
+
+        const renderWidth = Math.max(1, pixelsWide);
+        const renderHeight = Math.max(1, pixelsHigh);
+        if (canvas.width !== renderWidth || canvas.height !== renderHeight) {
+          canvas.width = renderWidth;
+          canvas.height = renderHeight;
+        }
+        const first = sceneLayer(a), next = sceneLayer(b);
+        gl.viewport(0, 0, renderWidth, renderHeight);
+        gl.useProgram(film.program);
+        const u = film.uniforms;
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, first.texture);
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, next.texture);
+        gl.activeTexture(gl.TEXTURE3);
+        gl.bindTexture(gl.TEXTURE_2D, first.details.mask ?? blankMask);
+        gl.activeTexture(gl.TEXTURE4);
+        gl.bindTexture(gl.TEXTURE_2D, next.details.mask ?? blankMask);
+        gl.uniform2f(u.revealA, paintA, Number(Boolean(first.details.mask)));
+        gl.uniform2f(u.revealB, paintB, Number(Boolean(next.details.mask)));
+        gl.uniform2fv(u.focusA, photoFocus(a));
+        gl.uniform2fv(u.focusB, photoFocus(b));
+        gl.uniform2f(u.viewportSize, pixelsWide, pixelsHigh);
+        gl.uniform3fv(u.pigmentA, first.details.pigment);
+        gl.uniform3fv(u.pigmentB, next.details.pigment);
+        gl.uniform4fv(u.frameA, first.frame);
+        gl.uniform4fv(u.frameB, next.frame);
+        gl.uniform3fv(u.shotA, first.details.camera);
+        gl.uniform3fv(u.shotB, next.details.camera);
+        gl.uniform2fv(u.weatherA, first.details.weather);
+        gl.uniform2fv(u.weatherB, next.details.weather);
+        gl.uniform3fv(u.currentPaper, first.details.paper);
+        gl.uniform3fv(u.nextPaper, next.details.paper);
+        gl.uniform2f(u.pivot, next.frame[0] + next.frame[2] * .62, next.frame[1] + next.frame[3] * .48);
+        gl.uniform1f(u.direction, Number(b.side === "right"));
+        const onA=Boolean(storyMaterial && storyMaterial.photo===frameOrder[first.details.photo]);
+        const onB=Boolean(storyMaterial && storyMaterial.photo===frameOrder[next.details.photo]);
+        gl.uniform2f(u.touchLayers,Number(onA),Number(onB));
+        gl.uniform1f(u.uncropped,0);
+        if((onA||onB)&&previousMaterial!==storyMaterial){
+          for(let i=0;i<2;i++){
+            if(i===1&&previousPhoto===storyMaterial.photo)continue;
+            gl.activeTexture(gl.TEXTURE5+i);gl.bindTexture(gl.TEXTURE_2D,materialTextures[i]);
+            const input=i?storyMaterial.source:storyMaterial.layer;
+            if(allocated)gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,gl.RGBA,gl.UNSIGNED_BYTE,input);
+            else gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,input);
+          }
+          allocated=true;previousMaterial=storyMaterial;previousPhoto=storyMaterial.photo;
+        }
+        gl.uniform1f(u.washKind, next.details.wash);
+        gl.uniform1f(u.travel, drift);
+        gl.uniform1f(u.blend, blend);
+        gl.uniform1f(u.time, (now / 1000) % 512);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        const upcoming = scenes[next.details.index + 1];
+        warmScenes = [rainChapter && upcoming === scenes[rainChapter] ? rainView : upcoming, scenes[first.details.index - 1]].filter(Boolean);
+        if (a === rainView || b === rainView) warmScenes.unshift(scenes[rainChapter]);
+        prepareNeighbours();
+      }
+      return renderFrame;
+    }
+    function currentShot() {
+      const offset = Math.max(0,Math.min(shownOffset,timeline.length));
+      const chapter = Math.min(sceneCount,Math.floor(offset)), travel=offset-chapter;
+      const cut = chapterBlend(chapter,travel);
+      const camera = cameraTravel(chapter,travel);
+      return {...frameAt(chapter,travel,cut),camera};
+    }
+    let startingWebGL = false;
+    async function startWebGL() {
+      if (!canReadPhotoPixels || currentView !== 'story' || startingWebGL || renderer || skipWebGL || reduced.matches) return;
+      startingWebGL = true;
+      try {
+        await Promise.all(photos.map((photo) => photo.decode()));
+        if (currentView !== 'story' || reduced.matches) return;
+        const gl = canvas.getContext('webgl', { alpha: false, antialias: false, depth: false });
+        if (!gl) { skipWebGL = true; return; }
+        renderer = buildRenderer(gl);
+        const shot=currentShot();
+        renderer(shot.a,shot.b,shot.camera,shot.blend,performance.now(),shot.paintA,shot.paintB);
+        renderedOffset = NaN;
+        canvas.hidden = false;
+        stage.classList.add('webgl');
+        paintSkin(scenes[current], scenes[current], 0);
+        schedule();
+      } catch (error) {
+        skipWebGL = true;
+        renderer = undefined;
+        canvas.hidden = true;
+        stage.classList.remove("webgl");
+        renderedOffset = NaN;
+        schedule();
+        console.warn("Using the layered-photo preview.", error);
+      } finally {
+        startingWebGL = false;
+      }
+    }
+    canvas.addEventListener('webglcontextlost', (event) => {
+      event.preventDefault();
+      const shot=currentShot();
+      paintSkin(shot.a,shot.b,shot.blend);paintFallback(shot.a,shot.b,shot.camera,shot.blend);
+      renderer = undefined;
+      canvas.hidden = true;
+      stage.classList.remove('webgl');
+      renderedOffset = NaN;
+      schedule();
+    });
+    canvas.addEventListener('webglcontextrestored', startWebGL);
+
+    const Audio = window.AudioContext || window.webkitAudioContext;
+    const soundControls = [...document.querySelectorAll('[data-ambient]')];
+    const muteKey = 'buding.ambient.muted';
+    let audio, levels, lastMix = [];
+    let soundWanted = false, soundRequest = 0, muted = false;
+    try { muted = localStorage.getItem(muteKey) === '1'; } catch {}
+    function displaySound() {
+      const playing = Boolean(soundWanted && levels && audio?.state === 'running');
+      for (const button of soundControls) {
+        button.hidden = !Audio;
+        button.setAttribute('aria-pressed',String(playing));
+        button.setAttribute('aria-label','环境声');
+        button.title = playing ? '关闭环境声' : muted ? '开启环境声' : '轻点页面，开启环境声';
+        button.toggleAttribute('data-muted', muted && !playing);
+        const label = button.querySelector('.sound-label');
+        if (label) label.textContent = playing ? '声音已开' : muted ? '已静音' : '点按有声';
+      }
+    }
+    function ambientBuffer(context, wet) {
+      const rate = Math.min(24000, context.sampleRate);
+      const buffer = context.createBuffer(2,Math.round(rate * (wet ? 7.7 : 6.1)),rate);
+      for (let channel = 0; channel < 2; channel++) {
+        const samples = buffer.getChannelData(channel);
+        let low = 0, softer = 0, patter = 0;
+        for (let i=0; i<samples.length; i++) {
+          const noise = Math.random()*2-1;
+          low = low*.94 + noise*.06;
+          softer = softer*.994 + low*.006;
+          patter *= .986;
+          if (wet && Math.random()<.0006) patter += .19;
+          const fade = Math.min(1, i/320, (samples.length-1-i)/320);
+          samples[i] = fade * (wet ? low*.65 + noise*(.06+patter) : low*.23 + softer*.72);
+        }
+      }
+      return buffer;
+    }
+    function startLayers(context) {
+      return [false,true].map(wet => {
+        const source = context.createBufferSource(), gain = context.createGain();
+        gain.gain.value = 0;
+        source.buffer = ambientBuffer(context,wet);
+        source.loop = true;
+        source.connect(gain).connect(context.destination);
+        source.start();
+        return gain.gain;
+      });
+    }
+    function fadeSound(rain, presence) {
+      if (!levels) return;
+      const active = soundWanted && !document.hidden ? presence : 0;
+      const mix = [active*(.57-rain*.37), active*rain*.27];
+      const now = audio.currentTime;
+      mix.forEach((value,i) => {
+        if (lastMix[i]===value || (value!==0 && Math.abs(lastMix[i]-value)<.002)) return;
+        levels[i].cancelAndHoldAtTime?.(now);
+        levels[i].setTargetAtTime(value,now,active ? .44 : .12);
+        lastMix[i] = value;
+      });
+    }
+    function refreshSound() {
+      if (!levels) return;
+      if (currentView === 'photo') fadeSound(slots[photoLayouts[photoNumber].diary].rain,.56);
+      else if (route?.view === 'feed' || scrollY >= feedStart-1) fadeSound(0,.48);
+      else fadeSound(scenes[current].rain,.74);
+    }
+    async function setSound(on, remember) {
+      const request = ++soundRequest;
+      soundWanted = on;
+      if (remember) {
+        muted = !on;
+        try { if (muted) localStorage.setItem(muteKey,'1'); else localStorage.removeItem(muteKey); } catch {}
+      }
+      if (!on) { refreshSound(); displaySound(); return; }
+      try {
+        if (!audio) {
+          audio = new Audio();
+          audio.addEventListener('statechange',() => { displaySound(); refreshSound(); });
+        }
+        // Resume inside the trusted gesture, before doing any sample generation.
+        await audio.resume();
+        if (request!==soundRequest || !soundWanted) return;
+        if (!levels) levels = startLayers(audio);
+        displaySound(); refreshSound();
+      } catch {
+        if (request===soundRequest) { soundWanted=false; displaySound(); }
+      }
+    }
+    function enableAmbientOnGesture() {
+      if (Audio && !muted && !(soundWanted && audio?.state==='running')) setSound(true,false);
+    }
+    if (Audio) {
+      const firstTap = event => {
+        if (!event.isTrusted || event.button!==0 || event.target.closest('[data-ambient]')) return;
+        enableAmbientOnGesture();
+      };
+      document.addEventListener('click',firstTap,true);
+      for (const button of soundControls) {
+        button.addEventListener('click',() => setSound(!soundWanted,true));
+      }
+      document.addEventListener('visibilitychange',refreshSound);
+    }
+    displaySound();
+
+    const storyPage = document.querySelector('#growth-story');
+    const feedPage = document.querySelector('#album-feed');
+    feedPage.style.setProperty('--last-paper','#'+(entries.at(-1) ?? cover).paper);
+    const feedGrid = feedPage.querySelector('.photo-feed');
+    const album = document.querySelector('#photo-page');
+    const frameOrder = [0,2,3,5,6,7,8,11,12,13,4,coverBookIndex];
+    const photoYears = [...new Set(book.filter(photo => photo.image && photo.date).map(photo => photo.date.slice(0,4)))];
+    // Each crop applies only to a feed thumbnail. The detail always shows the entire photograph.
+    const photoLayouts = [
+      {diary:0, ratio:1.18, x:59, age:'刚出生'},
+      {diary:0, ratio:.92, x:48, age:'两周'},
+      {diary:1, ratio:1.25, x:46},
+      {diary:2, ratio:1.02, x:52},
+      {diary:3, ratio:.96, x:46},
+      {diary:3, ratio:1.30, x:43},
+      {diary:4, ratio:1.07, x:53},
+      {diary:5, ratio:1.18, x:48},
+      {diary:6, ratio:1.44, x:52},
+      {diary:6, ratio:1.05, x:49},
+      {diary:7, ratio:1.10, x:48},
+      {diary:7, ratio:1.18, x:42},
+      {diary:8, ratio:1.38, x:71},
+      {diary:9, ratio:.96, x:52},
+      {diary:9, ratio:1.16, x:55}
+    ];
+    let photoNumber = 0;
+    let route = null;
+    let visiblePhotos = [];
+    let renderedFeedKey = '';
+    let packedWidth = 0;
+    let storyEntryLink = null;
+    const scrollMemory = new Map();
+    const emptySelection = {year:'', newest:false};
+    let feedSelection = {...emptySelection};
+
+    function routeAtAddress() {
+      let address = location.hash.slice(1);
+      if (address === 'end' || address === 'album-feed') address = '/album';
+      if (roomBase && !address.startsWith('/album') && address !== '/story') {
+        address = '/' + location.pathname.slice(roomBase.length) + location.search;
+      }
+      const [path, query] = address.split('?');
+      const match = /^[/]album(?:[/]photo[/]([0-9]+))?[/]?$/.exec(path);
+      if (!match) {
+        return {view:'story', ...emptySelection};
+      }
+      const params = new URLSearchParams(query);
+      const year = photoYears.includes(params.get('year')) ? params.get('year') : '';
+      const newest = params.get('order') === 'new';
+      const number = Number(match[1]) - 1;
+      if (Number.isInteger(number) && book[number]?.image) {
+        return {view:'photo', number, year:year && !book[number].date.startsWith(year) ? '' : year, newest};
+      }
+      return {view:'feed', year, newest};
+    }
+    function addressFor(next) {
+      const base = roomBase || '#/';
+      if (next.view === 'story') return roomBase || '#/story';
+      const params = new URLSearchParams();
+      if (next.year) params.set('year',next.year);
+      if (next.newest) params.set('order','new');
+      const query = params.toString();
+      const path = next.view === 'photo' ? 'album/photo/'+String(next.number+1).padStart(2,'0') : 'album';
+      return base + path + (query ? '?' + query : '');
+    }
+    function selectedPhotos(options) {
+      const ids = book.map((_,i)=>i).filter(i=>book[i].image && (!options.year || book[i].date.startsWith(options.year)));
+      return options.newest ? ids.reverse() : ids;
+    }
+    function photoSource(i) {
+      return book[i].image;
+    }
+    function routeState() {
+      try { return history.state?.budingAlbum || {}; } catch { return {}; }
+    }
+    function recordPlace() {
+      if (!route) return {};
+      const key = addressFor(route);
+      const place = {y:window.scrollY};
+      if (route.view === 'feed') {
+        place.albumY = window.scrollY - feedStart;
+        const card = document.activeElement?.closest('[data-photo-link]');
+        if (card && card.getBoundingClientRect().bottom > 0 && card.getBoundingClientRect().top < innerHeight) {
+          place.card = Number(card.dataset.photoLink);
+        }
+      }
+      scrollMemory.set(key,place);
+      return place;
+    }
+    function savePlace() {
+      if (!route) return;
+      const place = recordPlace();
+      try { history.replaceState({...history.state,budingAlbum:{parent:routeState().parent,...place}},''); } catch {}
+    }
+    function measureFeedStart() {
+      feedStart = feedPage.getBoundingClientRect().top + window.scrollY;
+    }
+
+    function packFeed() {
+      if (storyPage.hidden || !feedGrid.children.length) return;
+      const style = getComputedStyle(feedGrid);
+      const cols = Number(style.getPropertyValue('--columns'));
+      const gap = Number.parseFloat(style.getPropertyValue('--row-gap'));
+      const heights = Array(cols).fill(1);
+      const cards = Array.from(feedGrid.children);
+      const sizes = cards.map(card => Math.ceil(card.firstElementChild.getBoundingClientRect().height));
+      if (!sizes.every(size => size > 0)) return;
+      feedGrid.dataset.packed = '';
+      cards.forEach((card,i) => {
+        const column = heights.indexOf(Math.min(...heights));
+        card.style.gridColumn = String(column+1);
+        card.style.gridRow = heights[column] + ' / span ' + sizes[i];
+        heights[column] += sizes[i] + gap;
+      });
+      packedWidth = feedGrid.clientWidth;
+    }
+    function renderFeed(next) {
+      const key = addressFor({...next,view:'feed'});
+      if (key === renderedFeedKey && packedWidth === feedGrid.clientWidth) return;
+      const ids = selectedPhotos(next);
+      if (key !== renderedFeedKey) {
+        renderedFeedKey = key;
+        const items = ids.map((i,position) => {
+          const photo = book[i], layout = photoLayouts[i], diary = slots[layout.diary];
+          const item = tag('li','','feed-card');
+          const link = tag('a');
+          link.dataset.photoLink = String(i);
+          link.href = addressFor({...next,view:'photo',number:i});
+          const frame = tag('span','','card-photo');
+          frame.style.setProperty('--crop',layout.ratio);
+          frame.style.setProperty('--focus',layout.x+'% 50%');
+          frame.style.setProperty('--tint','#'+diary.paper);
+          const img = Object.assign(new Image(),{alt:'',width:760,height:504,decoding:'async',loading:position<4 && currentView==='story' && route?.view==='feed' ? 'eager' : 'lazy'});
+          img.src = photoSource(i);
+          frame.append(img);
+          const caption = tag('span','','card-caption');
+          const meta = tag('span','','card-meta');
+          const time = tag('time',photo.date.replaceAll('-','.'));
+          time.dateTime = photo.date;
+          meta.append(time,tag('span',layout.age||diary.age));
+          caption.append(tag('span',photo.title,'card-title'),meta);
+          link.append(frame,caption); item.append(link);
+          return item;
+        });
+        feedGrid.replaceChildren(...items);
+      }
+      feedPage.querySelector('.feed-empty').hidden = ids.length !== 0;
+      const total = feedPage.querySelector('.feed-total');
+      total.textContent = (next.year ? next.year+' 年 · ' : '')+ids.length+' 张照片';
+      for (const button of feedPage.querySelectorAll('[data-year]')) {
+        button.setAttribute('aria-pressed',String(button.dataset.year===next.year));
+      }
+      const order = feedPage.querySelector('.feed-order');
+      order.setAttribute('aria-pressed',String(next.newest));
+      order.querySelector('span').textContent = next.newest?'最近在前':'从出生看';
+      order.setAttribute('aria-label',next.newest?'最近在前，切换为从出生看':'从出生看，切换为最近在前');
+      packFeed();
+    }
+    const detailImage = album.querySelector('.album-img');
+    const detailStill = album.querySelector('.album-dissolve');
+    let detailFade = null;
+    let detailChange = 0;
+    function changeDetailImage(src, turn) {
+      const token = ++detailChange;
+      const ctx = turn && !reduced.matches && detailStill.getContext('2d');
+      const previousOpacity = detailStill.hidden ? 0 : Number(getComputedStyle(detailStill).opacity);
+      detailFade?.cancel();
+      const hasImage = detailImage.complete && detailImage.naturalWidth > 0;
+      if (ctx && (hasImage || previousOpacity > 0)) {
+        // Preserve the exact composite if another arrow is pressed halfway through the fade.
+        const w=detailStill.width,h=detailStill.height;
+        ctx.globalCompositeOperation='destination-in';
+        ctx.fillStyle='rgba(0,0,0,'+previousOpacity+')';
+        ctx.fillRect(0,0,w,h);
+        ctx.globalCompositeOperation='destination-over';
+        if (hasImage) ctx.drawImage(detailImage,0,0,w,h);
+        ctx.globalCompositeOperation='source-over';
+        detailStill.hidden=false;
+      } else {
+        detailStill.hidden=true;
+      }
+      detailImage.src=src;
+      if (detailStill.hidden) return;
+      detailImage.decode().then(() => {
+        if (token!==detailChange) return;
+        if (reduced.matches) { detailStill.hidden=true;return; }
+        detailFade=detailStill.animate([{opacity:1},{opacity:0}],{duration:860,easing:'cubic-bezier(.38,0,.35,1)',fill:'forwards'});
+        detailFade.onfinish=()=>{ if (token===detailChange) { detailStill.hidden=true;detailFade.cancel();detailFade=null; } };
+      }).catch(()=>{if (token===detailChange) detailStill.hidden=true;});
+    }
+    function renderPhoto(next, turn) {
+      photoNumber = next.number;
+      const photo = book[photoNumber], layout = photoLayouts[photoNumber], diary = slots[layout.diary];
+      detailImage.alt = photo.title;
+      changeDetailImage(photoSource(photoNumber),turn);
+      album.querySelector('#album-title').textContent = photo.title;
+      const time = album.querySelector('time');
+      time.dateTime = photo.date; time.textContent = photo.date.replaceAll('-','.');
+      album.querySelector('.detail-age').textContent = layout.age || diary.age;
+      album.querySelector('.detail-diary').hidden = !diary.visible;
+      album.querySelector('.detail-diary h2').textContent = diary.visible ? '日记 · ' + diary.title : '';
+      album.querySelector('.detail-prose').replaceChildren(...diary.paragraphs.map(paragraph));
+      const back = album.querySelector('[data-return-feed]');
+      back.href = addressFor({...next,view:'feed'});
+      back.lastChild.textContent = next.year ? next.year+' 年相册' : '全部照片';
+      visiblePhotos = selectedPhotos(next);
+      const at = visiblePhotos.indexOf(photoNumber);
+      album.querySelector('output').textContent = (at+1)+' / '+visiblePhotos.length;
+      for (const [selector,offset,label] of [['.album-prev',-1,'上一张'],['.album-next',1,'下一张']]) {
+        const link = album.querySelector(selector), index = visiblePhotos[at+offset];
+        if (index === undefined) link.removeAttribute('href');
+        else link.href = addressFor({...next,number:index});
+        link.setAttribute('aria-disabled',String(index===undefined));
+        link.setAttribute('aria-label',index===undefined?label:label+'，'+book[index].title);
+      }
+      document.dispatchEvent(new Event('buding-page'));
+    }
+    function markLocation(next) {
+      route = next;
+      document.documentElement.dataset.view = next.view;
+      document.title = next.view === 'story' ? '布丁的前两年' : next.view === 'feed' ? '布丁的相册 · 布丁的前两年' : book[next.number].title+' · 布丁的相册';
+    }
+    function adoptSection(view) {
+      if (currentView !== 'story' || !route || route.view === view) return;
+      markLocation({view,...feedSelection});
+      const place = recordPlace();
+      try { history.replaceState({...history.state,budingAlbum:place},'',addressFor(route)); } catch {}
+      refreshSound();
+    }
+    function followScroll() {
+      if (currentView === 'story' && feedStart > 0) {
+        // Keep the album active when returning to a card that was only just visible.
+        const line = innerHeight * (route?.view==='feed' ? .85 : .44);
+        adoptSection(scrollY + line >= feedStart ? 'feed' : 'story');
+      }
+    }
+    function showRoute(next, place={}, initial=false) {
+      const old = route;
+      const photo = next.view==='photo';
+      const surface = photo ? 'photo' : 'story';
+      const surfaceChanged = currentView !== surface;
+      if (next.view!=='story') feedSelection = {year:next.year,newest:next.newest};
+      currentView = surface;
+      markLocation(next);
+      delete document.documentElement.dataset.albumEntry;
+      storyPage.hidden = photo;
+      album.hidden = !photo;
+      if (old?.view !== next.view || photo) {
+        finishEditor();
+        for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
+        halt();
+      }
+      let focusTarget;
+      if (photo) {
+        wasOnscreen = false;
+        renderPhoto(next,old?.view==='photo' && old.number!==next.number);
+        window.scrollTo({top:place.y??0,behavior:'instant'});
+        focusTarget = album.querySelector('h1');
+      } else {
+        if (surfaceChanged) {
+          if (!renderer) paintFallback(cover,entries[0] ?? cover,0,0);
+          syncMotion(next.view==='story');
+        }
+        renderFeed(feedSelection);
+        measureFeedStart();
+        if (next.view === 'feed') {
+          const card = feedGrid.querySelector('[data-photo-link="'+(place.card ?? place.anchorCard)+'"]');
+          // Older album entries saved their scroll position from the top of the standalone feed.
+          const y = place.albumY ?? place.y ?? 0;
+          const target = place.anchorCard!=null && card
+            ? card.getBoundingClientRect().top + scrollY - feedPage.querySelector('.feed-filters').offsetHeight - 12
+            : feedStart+y;
+          window.scrollTo({top:Math.max(0,target),behavior:'instant'});
+          if (old?.view!=='feed') focusTarget = card || feedPage.querySelector('#feed-title');
+        } else {
+          window.scrollTo({top:place.y??0,behavior:'instant'});
+          if (!initial) focusTarget = storyEntryLink?.isConnected ? storyEntryLink : stage.querySelector('.album-open');
+        }
+        if (!reduced.matches) { shownOffset=chapterOffset(); renderedOffset=NaN; schedule(); }
+      }
+      focusTarget?.focus({preventScroll:true});
+      refreshSound();
+      document.dispatchEvent(new Event('buding-view'));
+    }
+    function navigate(next,{replace=false,parent=null,place={}}={}) {
+      const url = addressFor(next);
+      savePlace();
+      const state = {budingAlbum:{...place,parent}};
+      try {
+        history[replace?'replaceState':'pushState'](state,'',url);
+      } catch {
+        scrollMemory.set(url,{...place,parent});
+        try { if(replace) location.replace(url); else location.hash=url.replace(/^#/,''); } catch {}
+      }
+      showRoute(next,place);
+    }
+    function openFeed(trigger) {
+      storyEntryLink = trigger;
+      const next = {view:'feed',...feedSelection};
+      if (route.view==='feed') showRoute(next);
+      else navigate(next,{parent:'story'});
+    }
+    function changeSelection(selection) {
+      adoptSection('feed');
+      // Keep a pinned filter bar in reach and show the first row of the new selection.
+      const offset = feedPage.querySelector('.feed-intro').offsetHeight;
+      const albumY = Math.min(scrollY-feedStart,offset);
+      navigate({view:'feed',...selection},{replace:true,parent:routeState().parent,place:{albumY}});
+    }
+    function traverse(event) {
+      const next = routeAtAddress();
+      const saved = routeState();
+      // Back can land on the same URL at a different chapter after a manual scroll.
+      const same = route && addressFor(route) === addressFor(next);
+      if (same && (event.type!=='popstate' || !Object.keys(saved).length)) return;
+      recordPlace();
+      showRoute(next,{...scrollMemory.get(addressFor(next)),...saved});
+    }
+    function returnTo(next) {
+      const state = routeState();
+      if (state.parent === next.view) {
+        savePlace(); history.back();
+      } else {
+        const place = scrollMemory.get(addressFor(next)) || (next.view==='feed' ? {anchorCard:route.number} : {y:0});
+        navigate(next,{replace:true,place});
+      }
+    }
+
+    function movePhoto(offset) {
+      const id = visiblePhotos[visiblePhotos.indexOf(photoNumber)+offset];
+      if (id !== undefined) navigate({...route,number:id},{replace:true,parent:routeState().parent});
+    }
+    for (const year of ['',...photoYears]) {
+      const button = tag('button',year||'全部'); button.type='button'; button.dataset.year=year;
+      feedPage.querySelector('.feed-years').append(button);
+    }
+    for (const a of document.querySelectorAll('.album-open')) a.href = addressFor({view:'feed',...emptySelection});
+    feedPage.querySelector('[data-return-story]').href = addressFor({view:'story'});
+    document.addEventListener('click',e=>{
+      if (e.defaultPrevented || e.button!==0 || e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return;
+      const link=e.target.closest('a');
+      if (!link?.hasAttribute('href')) return;
+      if (link.matches('.album-open')) {
+        e.preventDefault(); openFeed(link);
+      } else if (link.matches('[data-photo-link]')) {
+        e.preventDefault(); adoptSection('feed'); link.focus({preventScroll:true});
+        navigate({...route,view:'photo',number:Number(link.dataset.photoLink)},{parent:'feed'});
+      } else if (link.matches('[data-return-feed]')) {
+        e.preventDefault(); returnTo({...route,view:'feed'});
+      } else if (link.matches('[data-return-story]')) {
+        e.preventDefault(); returnTo({view:'story',...emptySelection});
+      } else if (link.matches('.album-prev,.album-next')) {
+        e.preventDefault(); movePhoto(link.matches('.album-next')?1:-1);
+      }
+    });
+    feedPage.querySelector('.feed-years').addEventListener('click',e=>{
+      const button=e.target.closest('[data-year]');
+      if (button && feedSelection.year!==button.dataset.year) changeSelection({...feedSelection,year:button.dataset.year});
+    });
+    feedPage.querySelector('.feed-order').addEventListener('click',()=>{
+      changeSelection({...feedSelection,newest:!feedSelection.newest});
+    });
+    document.addEventListener('keydown',e=>{
+      if (currentView!=='photo'||e.defaultPrevented||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||e.isComposing||
+          e.target.closest('input,textarea,form,[contenteditable=true]')) return;
+      if (e.key==='ArrowLeft'||e.key==='ArrowRight') {e.preventDefault();movePhoto(e.key==='ArrowRight'?1:-1);}
+    });
+    let swipe=null;
+    album.addEventListener('pointerdown',e=>{
+      if (e.pointerType!=='touch'||!e.isPrimary||e.target.closest('.touch-zone,.touch-dot,button,a,form,textarea,.margin-word')) {swipe=null;return;}
+      swipe={id:e.pointerId,x:e.clientX,y:e.clientY};
+    });
+    album.addEventListener('pointerup',e=>{
+      if (!swipe||swipe.id!==e.pointerId) return;
+      const dx=e.clientX-swipe.x,dy=e.clientY-swipe.y;
+      swipe=null;
+      if (Math.abs(dx)>64 && Math.abs(dx)>Math.abs(dy)*1.7) movePhoto(dx<0?1:-1);
+    });
+    album.addEventListener('pointercancel',()=>{swipe=null;});
+    new ResizeObserver(()=>{
+      if (!storyPage.hidden && packedWidth!==feedGrid.clientWidth) packFeed();
+    }).observe(feedGrid);
+    document.fonts?.ready.then(packFeed);
+    window.addEventListener('popstate',traverse);
+    window.addEventListener('hashchange',traverse);
+    window.addEventListener('pagehide',savePlace);
+    window.addEventListener('scroll',followScroll,{passive:true});
+    window.addEventListener('scrollend',savePlace,{passive:true});
+    const extentObserver = new ResizeObserver(() => { if (currentView==='story') { measureFeedStart(); followScroll(); } });
+    extentObserver.observe(movie); extentObserver.observe(plain);
+    new IntersectionObserver(([entry]) => { if (entry.isIntersecting && currentView==='story' && !reduced.matches) startWebGL(); }).observe(stage);
+    try {history.scrollRestoration='manual';} catch {}
+    const finePointer = matchMedia('(any-hover:hover) and (any-pointer:fine) and (forced-colors:none)');
+    const fx = document.createElement('div');
+    const ring = document.createElement('i');
+    fx.className = 'pointer-fx';
+    fx.setAttribute('aria-hidden','true');
+    fx.hidden = true;
+    fx.append(ring);
+    document.body.append(fx);
+    let ringFrame = 0, lastTick = 0, ringSize = 17, targetSize = 17;
+    let pointerX = 0, pointerY = 0, ringX = 0, ringY = 0;
+
+    function halt() {
+      cancelAnimationFrame(ringFrame);
+      ringFrame = lastTick = 0;
+      fx.hidden = true;
+      document.documentElement.removeAttribute('data-ring-active');
+    }
+    function followRing(time) {
+      const dt = Math.min(60, time - (lastTick || time - 16));
+      lastTick = time;
+      const ease = 1 - Math.exp(-dt / 56);
+      ringX += (pointerX-ringX)*ease;
+      ringY += (pointerY-ringY)*ease;
+      ringSize += (targetSize-ringSize)*(1-Math.exp(-dt/85));
+      const lag = Math.hypot(ringX-pointerX,ringY-pointerY);
+      if (lag > 32) {
+        ringX = pointerX + (ringX-pointerX)*32/lag;
+        ringY = pointerY + (ringY-pointerY)*32/lag;
+      }
+      ring.style.width = ring.style.height = ringSize+'px';
+      ring.style.transform = 'translate3d('+(ringX-ringSize/2)+'px,'+(ringY-ringSize/2)+'px,0)';
+      if (lag > .2 || Math.abs(targetSize-ringSize) > .06) ringFrame = requestAnimationFrame(followRing);
+      else ringFrame = lastTick = 0;
+    }
+    function moveRing(e) {
+      if (e.pointerType !== 'mouse' || !finePointer.matches || reduced.matches) { if (!fx.hidden) halt(); return; }
+      const container = e.target.closest?.('dialog[open]') || document.querySelector('dialog:modal') || document.body;
+      if (fx.parentElement !== container) container.append(fx);
+      pointerX = e.clientX; pointerY = e.clientY;
+      const target = e.target.closest?.('.touch-zone,.touch-dot,button,a');
+      targetSize = e.buttons ? 12 : target?.matches('.touch-zone,.touch-dot') ? 31 : target ? 25 : 17;
+      if (fx.hidden) {
+        ringX = pointerX; ringY = pointerY; ringSize = targetSize;
+        fx.hidden = false;
+        document.documentElement.setAttribute('data-ring-active','');
+      }
+      if (!ringFrame) ringFrame = requestAnimationFrame(followRing);
+    }
+    for (const type of ['pointermove','pointerdown','pointerup']) document.addEventListener(type,moveRing,{capture:true,passive:true});
+    document.addEventListener('pointerout',e => { if (!e.relatedTarget) halt(); });
+    document.addEventListener('visibilitychange',() => { if (document.hidden) halt(); });
+    window.addEventListener('blur',halt);
+    finePointer.addEventListener('change',halt);
+    reduced.addEventListener('change',halt);
+    document.querySelectorAll('dialog').forEach(dialog => dialog.addEventListener('close',() => { halt(); document.body.append(fx); }));
+
+const sharedRoom = Boolean(roomBase);
+const notePrefix = sharedRoom ? 'buding.client.pending.'+roomBase+'.' : 'buding.client.note.';
+const notes = new Map();
+const pendingNotes = new Map();
+const sending = new Set();
+const layers = new Map();
+let editor = null, invite = '';
+
+function notice(text) {
+  const message = document.querySelector('.note-message');
+  (document.querySelector('dialog:modal') || document.body).append(message);
+  message.textContent = text;
+  clearTimeout(notice.timer);
+  notice.timer = setTimeout(() => { message.textContent=''; },3500);
+}
+function addSurface(host,page) {
+  host.dataset.notePage=page;
+  const layer=document.createElement('div');
+  layer.className='margin-layer';
+  host.append(layer);
+  layers.set(host,layer);
+}
+addSurface(stage,current?'scene-'+current:'cover');
+addSurface(document.querySelector('.album-colophon'),'ending');
+addSurface(album.querySelector('.album-sheet'),'photo-'+photoNumber);
+addSurface(diaryDialog.querySelector('.dialog-inner'),'diary-'+diaryIndex);
+plain.querySelectorAll('article').forEach((item,i)=>addSurface(item,'scene-'+(i+1)));
+
+function place(node,n) {
+  const extendLeft=n.x>.70;
+  node.style.left=(n.x*100)+'%';
+  node.style.top=(n.y*100)+'%';
+  node.style.setProperty('--note-space',Math.max(1,(extendLeft?n.x:1-n.x)*100)+'%');
+  node.style.setProperty('--note-x',extendLeft?'-100%':'0%');
+  node.style.setProperty('--note-y',n.y>.76?'calc(-100% + .75em)':'-.75em');
+  node.style.textAlign=extendLeft?'right':'left';
+  node.toggleAttribute('data-leftward',extendLeft);
+}
+const toneCanvas=document.createElement('canvas');
+toneCanvas.width=toneCanvas.height=1;
+const toneContext=toneCanvas.getContext('2d',{willReadFrequently:true});
+function setInk(node,host,n) {
+  const photo=host.querySelector('img.album-img,img.diary-photo') || (host.matches('.plain article') && host.querySelector('img'));
+  if (!photo || !toneContext || !photo.complete || !photo.naturalWidth) return;
+  const rect=host.getBoundingClientRect(), target=photo.getBoundingClientRect();
+  if (!target.width || !target.height) return;
+  const u=(rect.left+n.x*rect.width-target.left)/target.width, v=(rect.top+n.y*rect.height-target.top)/target.height;
+  if(u<0||v<0||u>1||v>1) return;
+  try {
+    toneContext.drawImage(photo,Math.max(0,u*photo.naturalWidth-2),Math.max(0,v*photo.naturalHeight-2),4,4,0,0,1,1);
+    const [r,g,b]=toneContext.getImageData(0,0,1,1).data;
+    node.toggleAttribute('data-light-ink',r*.213+g*.715+b*.072<135);
+  } catch {}
+}
+function paintNotes() {
+  for (const [host,layer] of layers) {
+    if (layer.dataset.page!==host.dataset.notePage) {
+      layer.querySelectorAll('.margin-word').forEach(el=>el.remove());
+      layer.dataset.page=host.dataset.notePage;
+    }
+    const painted=new Set(Array.from(layer.querySelectorAll('.margin-word'),el=>el.dataset.id));
+    for (const n of notes.values()) {
+      if(n.page!==host.dataset.notePage || painted.has(n.id)) continue;
+      const label=document.createElement('span');
+      label.className='margin-word';label.dataset.id=n.id;label.textContent=n.text;
+      place(label,n);layer.append(label);setInk(label,host,n);
+    }
+  }
+}
+function validNote(n) {
+  return n && typeof n.id==='string' && typeof n.page==='string' && typeof n.text==='string' &&
+    n.text.length<=160 && [n.x,n.y].every(v=>Number.isFinite(v)&&v>=0&&v<=1);
+}
+async function sendNote(n) {
+  if(sending.has(n.id)) return;
+  sending.add(n.id);
+  try {
+    const response=await fetch(roomBase+'notes',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(n)});
+    if(!response.ok) throw Error();
+    pendingNotes.delete(n.id);
+    try { localStorage.removeItem(notePrefix+n.id); } catch {}
+  } catch {
+    if(!sendNote.warned) { notice('留言已留在此页，连接恢复后会再次同步。');sendNote.warned=true; }
+  } finally { sending.delete(n.id); }
+}
+async function syncRoom() {
+  if(!sharedRoom) return;
+  try {
+    const response=await fetch(roomBase+'notes',{cache:'no-store'});
+    if(!response.ok) return;
+    const data=await response.json();
+    for(const n of data.notes) if(validNote(n)) notes.set(n.id,n);
+    invite=data.invite;
+    paintNotes();
+  } catch {}
+  for(const n of pendingNotes.values()) void sendNote(n);
+}
+function saveNote(n) {
+  notes.set(n.id,n);
+  try { localStorage.setItem(notePrefix+n.id,JSON.stringify(n)); }
+  catch { if(!sharedRoom) notice('这条留言会保留到本页关闭。'); }
+  paintNotes();
+  if(sharedRoom) { pendingNotes.set(n.id,n);void sendNote(n); }
+}
+try {
+  for(let i=0;i<localStorage.length;i++) {
+    const key=localStorage.key(i);
+    if(!key?.startsWith(notePrefix)) continue;
+    try {
+      const n=JSON.parse(localStorage.getItem(key));
+      if(validNote(n)){notes.set(n.id,n);if(sharedRoom)pendingNotes.set(n.id,n);}
+    } catch {}
+  }
+} catch {}
+window.addEventListener('storage',e=>{
+  if(!e.key?.startsWith(notePrefix)||!e.newValue) return;
+  try { const n=JSON.parse(e.newValue);if(validNote(n)){notes.set(n.id,n);paintNotes();} } catch {}
+});
+function finishEditor(save=true) {
+  if(!editor) return;
+  const draft=editor;
+  editor=null;
+  const text=draft.field.value.trim();
+  draft.node.remove();
+  if(save && text) saveNote({...draft.note,text});
+}
+function showEditor(host,x,y) {
+  finishEditor();
+  const note={id:Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join(''),page:host.dataset.notePage,x,y};
+  const node=document.createElement('span'), sizer=document.createElement('span'),field=document.createElement('textarea');
+  node.className='note-draft';node.setAttribute('data-empty','');
+  sizer.className='note-sizer';sizer.setAttribute('aria-hidden','true');sizer.textContent='\u200b';
+  field.rows=1;field.maxLength=160;field.enterKeyHint='done';
+  field.setAttribute('aria-label','在此留字');
+  field.setAttribute('aria-describedby','note-help');
+  field.spellcheck=false;
+  node.append(sizer,field);place(node,note);layers.get(host).append(node);
+  setInk(node,host,note);
+  editor={node,field,host,note};
+  let composing=false,allowLineBreak=false;
+  field.addEventListener('compositionstart',()=>{composing=true;});
+  field.addEventListener('compositionend',()=>{composing=false;});
+  field.addEventListener('input',()=>{
+    node.toggleAttribute('data-empty',field.value.length===0);
+    sizer.textContent=field.value+'\u200b';
+  });
+  field.addEventListener('keydown',e=>{
+    e.stopPropagation();
+    if(composing||e.isComposing||e.keyCode===229) return;
+    if(e.key==='Escape'){e.preventDefault();finishEditor(false);}
+    else if(e.key==='Enter'){
+      allowLineBreak=e.shiftKey;
+      if(!allowLineBreak){e.preventDefault();finishEditor();}
+    }
+  });
+  field.addEventListener('keyup',e=>{if(e.key==='Enter')allowLineBreak=false;});
+  field.addEventListener('beforeinput',e=>{
+    if(!['insertLineBreak','insertParagraph'].includes(e.inputType)||composing||e.isComposing)return;
+    if(!allowLineBreak && e.cancelable){e.preventDefault();finishEditor();}
+    allowLineBreak=false;
+  });
+  field.addEventListener('blur',()=>{
+    if(editor?.node!==node)return;
+    if(composing) setTimeout(()=>{if(editor?.node===node&&document.activeElement!==field)finishEditor();},0);
+    else finishEditor();
+  });
+  field.focus({preventScroll:true});
+}
+
+const actionSelector='button,a,input,textarea,select,label,form,[role="button"],[contenteditable="true"]';
+let gesture=null;
+function gestureDistance(kind) { return kind==='touch'?8:5; }
+function physicalTarget(e) {
+  return e.pointerType==='touch' ? document.elementFromPoint(e.clientX,e.clientY) || e.target : e.target;
+}
+function trackGesture(e) {
+  if(!gesture||gesture.id!==e.pointerId) return;
+  if(e.type==='pointerup') {
+    gesture.upX=e.clientX;gesture.upY=e.clientY;gesture.upTime=e.timeStamp;
+  }
+  if(Math.hypot(e.clientX-gesture.x,e.clientY-gesture.y)>=gestureDistance(e.pointerType)) gesture.moved=true;
+}
+document.addEventListener('pointerdown',e=>{
+  if(!e.isPrimary) { if(gesture)gesture.moved=true;return; }
+  const target=physicalTarget(e),host=target.closest('[data-note-page]');
+  gesture=e.button===0?{id:e.pointerId,kind:e.pointerType,started:e.timeStamp,x:e.clientX,y:e.clientY,host,page:host?.dataset.notePage,
+    blocked:!!target.closest(actionSelector),moved:false}:null;
+},{capture:true,passive:true});
+for(const type of ['pointermove','pointerup']) document.addEventListener(type,trackGesture,{capture:true,passive:true});
+document.addEventListener('pointercancel',e=>{if(gesture?.id===e.pointerId)gesture.moved=true;},{capture:true,passive:true});
+window.addEventListener('blur',()=>{gesture=null;});
+function writeAtContact(target,x,y) {
+  const host=target?.closest('[data-note-page]');
+  if(!host || gesture.blocked || gesture.moved || gesture.host!==host ||
+     gesture.page!==host.dataset.notePage || target.closest(actionSelector)) return false;
+  const r=host.getBoundingClientRect();
+  if(!r.width || !r.height) return false;
+  const clamp=v=>Math.min(1,Math.max(0,v));
+  showEditor(host,clamp((x-r.left)/r.width),clamp((y-r.top)/r.height));
+  return true;
+}
+// Some touch browsers omit the synthetic click that follows a tap just after a swipe.
+document.addEventListener('touchend',e=>{
+  if(!e.cancelable || e.defaultPrevented || e.touches.length || e.changedTouches.length!==1 ||
+     gesture?.kind!=='touch' || e.timeStamp-gesture.started>700 ||
+     e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  const {clientX:x,clientY:y}=e.changedTouches[0];
+  if(Math.hypot(x-gesture.x,y-gesture.y)>=gestureDistance('touch')) return;
+  if(!writeAtContact(document.elementFromPoint(x,y),x,y)) return;
+  gesture.wrote=true;
+  e.preventDefault();
+  if(e.isTrusted) enableAmbientOnGesture();
+},{capture:true,passive:false});
+document.addEventListener('click',e=>{
+  if(e.defaultPrevented||e.button!==0||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||!gesture||!e.detail) return;
+  const touch=gesture.kind==='touch' && gesture.upTime!==undefined && e.timeStamp-gesture.upTime<850 &&
+    (!e.pointerType || e.pointerType==='touch');
+  if(touch && gesture.wrote){e.preventDefault();e.stopImmediatePropagation();return;}
+  const x=touch?gesture.upX:e.clientX,y=touch?gesture.upY:e.clientY;
+  const target=touch?(document.elementFromPoint(x,y)||e.target):e.target;
+  if(writeAtContact(target,x,y) && touch && target!==e.target){e.preventDefault();e.stopImmediatePropagation();}
+},true);
+for(const host of layers.keys()) {
+  host.tabIndex=0;
+  host.setAttribute('aria-keyshortcuts','Shift+Enter');
+  host.addEventListener('keydown',e=>{
+    if(e.target!==host || e.key!=='Enter' || !e.shiftKey || e.repeat || e.isComposing) return;
+    e.preventDefault();
+    showEditor(host,.5,.5);
+  });
+}
+document.addEventListener('buding-page',()=>{
+  stage.dataset.notePage=current?'scene-'+current:'cover';
+  album.querySelector('.album-sheet').dataset.notePage='photo-'+photoNumber;
+  diaryDialog.querySelector('.dialog-inner').dataset.notePage='diary-'+diaryIndex;
+  if(editor&&editor.note.page!==editor.host.dataset.notePage)finishEditor();
+  paintNotes();
+});
+diaryDialog.addEventListener('close',()=>{if(editor&&diaryDialog.contains(editor.node))finishEditor();});
+window.addEventListener('pagehide',()=>finishEditor());
+document.querySelectorAll('[data-invite]').forEach(b=>{
+  b.hidden=!sharedRoom;
+  b.onclick=async()=>{
+    if(!invite) await syncRoom();
+    if(!invite){notice('暂时取不到邀请链接，请稍后再试。');return;}
+    try { await navigator.clipboard.writeText(invite);notice('已复制共创链接'); }
+    catch {
+      const field=document.createElement('input');
+      field.value=invite;field.readOnly=true;field.setAttribute('aria-label','共创链接');
+      b.after(field);field.select();
+      try { if(document.execCommand('copy')){field.remove();notice('已复制共创链接');} } catch {}
+      field.addEventListener('blur',()=>field.remove(),{once:true});
+    }
+  };
+});
+paintNotes();
+if(sharedRoom) {
+  void syncRoom();
+  setInterval(()=>{if(!document.hidden)void syncRoom();},2500);
+  window.addEventListener('online',syncRoom);
+}
+
+    setScene(0);
+
+
+;{ const settings = {
+  "1": {
+    "kind": "fabric",
+    "hint": "轻推蓝毛巾",
+    "anchor": [
+      617,
+      419
+    ],
+    "path": [
+      [
+        257,
+        501
+      ],
+      [
+        424,
+        445
+      ],
+      [
+        482,
+        393
+      ],
+      [
+        517,
+        381
+      ],
+      [
+        526,
+        375
+      ],
+      [
+        579,
+        378
+      ],
+      [
+        614,
+        352
+      ],
+      [
+        681,
+        337
+      ],
+      [
+        757,
+        337
+      ],
+      [
+        757,
+        504
+      ]
+    ],
+    "dir": [
+      -0.86,
+      0.48
+    ]
+  },
+  "4": {
+    "kind": "fur",
+    "hint": "从肩头顺到背上",
+    "anchor": [
+      491,
+      97
+    ],
+    "path": [
+      [
+        319,
+        29
+      ],
+      [
+        395,
+        6
+      ],
+      [
+        520,
+        6
+      ],
+      [
+        573,
+        23
+      ],
+      [
+        588,
+        100
+      ],
+      [
+        576,
+        164
+      ],
+      [
+        535,
+        217
+      ],
+      [
+        491,
+        214
+      ],
+      [
+        441,
+        176
+      ],
+      [
+        418,
+        129
+      ],
+      [
+        371,
+        94
+      ],
+      [
+        324,
+        76
+      ]
+    ],
+    "dir": [
+      0.85,
+      -0.49
+    ],
+    "bbox": [
+      319,
+      5,
+      270,
+      213
+    ],
+    "maps": [
+      "photo-04-smooth.webp",
+      "photo-04-lift.webp"
+    ]
+  },
+  "5": {
+    "kind": "glass",
+    "hint": "拨动窗上的雨珠",
+    "anchor": [
+      636,
+      105
+    ],
+    "path": [
+      [
+        473,
+        4
+      ],
+      [
+        758,
+        4
+      ],
+      [
+        758,
+        424
+      ],
+      [
+        491,
+        371
+      ],
+      [
+        430,
+        351
+      ],
+      [
+        426,
+        196
+      ],
+      [
+        465,
+        182
+      ]
+    ]
+  },
+  "6": {
+    "kind": "glass",
+    "hint": "轻拨爪尖前的雨珠",
+    "anchor": [
+      567,
+      166
+    ],
+    "path": [
+      [
+        474,
+        4
+      ],
+      [
+        758,
+        4
+      ],
+      [
+        758,
+        457
+      ],
+      [
+        594,
+        392
+      ],
+      [
+        467,
+        343
+      ],
+      [
+        507,
+        291
+      ],
+      [
+        540,
+        264
+      ],
+      [
+        554,
+        239
+      ],
+      [
+        555,
+        218
+      ],
+      [
+        549,
+        205
+      ],
+      [
+        537,
+        194
+      ],
+      [
+        514,
+        191
+      ],
+      [
+        491,
+        198
+      ],
+      [
+        475,
+        185
+      ]
+    ]
+  },
+  "7": {
+    "kind": "box",
+    "hint": "向上翻起箱盖",
+    "anchor": [
+      453,
+      428
+    ],
+    "path": [
+      [
+        237,
+        431
+      ],
+      [
+        611,
+        340
+      ],
+      [
+        728,
+        451
+      ],
+      [
+        526,
+        504
+      ],
+      [
+        260,
+        504
+      ]
+    ],
+    "dir": [
+      -0.86,
+      0.48
+    ],
+    "maps": [
+      "photo-07-flap.jpg",
+      "photo-07-reveal.webp"
+    ]
+  },
+  "8": {
+    "kind": "fur",
+    "hint": "顺着蜷起的身侧摸",
+    "anchor": [
+      482,
+      231
+    ],
+    "path": [
+      [
+        336,
+        141
+      ],
+      [
+        403,
+        123
+      ],
+      [
+        494,
+        132
+      ],
+      [
+        573,
+        158
+      ],
+      [
+        634,
+        223
+      ],
+      [
+        658,
+        302
+      ],
+      [
+        649,
+        369
+      ],
+      [
+        602,
+        413
+      ],
+      [
+        476,
+        422
+      ],
+      [
+        380,
+        396
+      ],
+      [
+        339,
+        363
+      ],
+      [
+        377,
+        316
+      ],
+      [
+        374,
+        275
+      ],
+      [
+        330,
+        249
+      ]
+    ],
+    "dir": [
+      0.88,
+      0.42
+    ],
+    "bbox": [
+      329,
+      123,
+      330,
+      300
+    ],
+    "maps": [
+      "photo-08-smooth.webp",
+      "photo-08-lift.webp"
+    ]
+  },
+  "9": {
+    "kind": "fur",
+    "hint": "顺着肩背轻抚",
+    "anchor": [
+      254,
+      205
+    ],
+    "path": [
+      [
+        187,
+        91
+      ],
+      [
+        225,
+        79
+      ],
+      [
+        281,
+        94
+      ],
+      [
+        333,
+        152
+      ],
+      [
+        357,
+        217
+      ],
+      [
+        406,
+        252
+      ],
+      [
+        430,
+        278
+      ],
+      [
+        386,
+        314
+      ],
+      [
+        342,
+        311
+      ],
+      [
+        292,
+        278
+      ],
+      [
+        254,
+        237
+      ],
+      [
+        187,
+        193
+      ],
+      [
+        170,
+        147
+      ]
+    ],
+    "dir": [
+      -0.67,
+      -0.74
+    ],
+    "bbox": [
+      170,
+      80,
+      257,
+      235
+    ],
+    "maps": [
+      "photo-09-smooth.webp",
+      "photo-09-lift.webp"
+    ]
+  },
+  "10": {
+    "kind": "fur",
+    "hint": "摸摸饭碟旁的肩背",
+    "anchor": [
+      500,
+      123
+    ],
+    "path": [
+      [
+        398,
+        53
+      ],
+      [
+        476,
+        15
+      ],
+      [
+        541,
+        29
+      ],
+      [
+        602,
+        70
+      ],
+      [
+        640,
+        135
+      ],
+      [
+        640,
+        205
+      ],
+      [
+        611,
+        261
+      ],
+      [
+        552,
+        275
+      ],
+      [
+        523,
+        246
+      ],
+      [
+        494,
+        226
+      ],
+      [
+        468,
+        205
+      ],
+      [
+        441,
+        193
+      ],
+      [
+        412,
+        132
+      ],
+      [
+        383,
+        105
+      ]
+    ],
+    "dir": [
+      0.95,
+      0.31
+    ],
+    "bbox": [
+      384,
+      16,
+      258,
+      259
+    ],
+    "maps": [
+      "photo-10-smooth.webp",
+      "photo-10-lift.webp"
+    ]
+  },
+  "11": {
+    "kind": "fabric",
+    "hint": "推拢爪边的衣褶",
+    "anchor": [
+      509,
+      390
+    ],
+    "path": [
+      [
+        266,
+        355
+      ],
+      [
+        324,
+        340
+      ],
+      [
+        351,
+        378
+      ],
+      [
+        400,
+        387
+      ],
+      [
+        444,
+        369
+      ],
+      [
+        476,
+        375
+      ],
+      [
+        509,
+        355
+      ],
+      [
+        520,
+        299
+      ],
+      [
+        564,
+        299
+      ],
+      [
+        590,
+        352
+      ],
+      [
+        588,
+        390
+      ],
+      [
+        611,
+        413
+      ],
+      [
+        523,
+        437
+      ],
+      [
+        389,
+        454
+      ],
+      [
+        266,
+        445
+      ]
+    ],
+    "dir": [
+      -0.86,
+      0.48
+    ]
+  },
+  "12": {
+    "kind": "fur",
+    "hint": "沿侧背轻抚",
+    "anchor": [
+      348,
+      185
+    ],
+    "path": [
+      [
+        266,
+        155
+      ],
+      [
+        281,
+        120
+      ],
+      [
+        322,
+        82
+      ],
+      [
+        362,
+        64
+      ],
+      [
+        421,
+        64
+      ],
+      [
+        441,
+        94
+      ],
+      [
+        436,
+        164
+      ],
+      [
+        415,
+        223
+      ],
+      [
+        371,
+        273
+      ],
+      [
+        330,
+        281
+      ],
+      [
+        289,
+        261
+      ],
+      [
+        310,
+        229
+      ]
+    ],
+    "dir": [
+      0.64,
+      -0.76
+    ],
+    "bbox": [
+      267,
+      63,
+      175,
+      218
+    ],
+    "maps": [
+      "photo-12-smooth.webp",
+      "photo-12-lift.webp"
+    ]
+  },
+  "13": {
+    "kind": "fur",
+    "hint": "顺着书旁的背毛摸",
+    "anchor": [
+      310,
+      237
+    ],
+    "path": [
+      [
+        140,
+        249
+      ],
+      [
+        161,
+        208
+      ],
+      [
+        243,
+        188
+      ],
+      [
+        348,
+        164
+      ],
+      [
+        447,
+        167
+      ],
+      [
+        503,
+        176
+      ],
+      [
+        500,
+        223
+      ],
+      [
+        471,
+        258
+      ],
+      [
+        424,
+        308
+      ],
+      [
+        336,
+        322
+      ],
+      [
+        260,
+        311
+      ],
+      [
+        199,
+        311
+      ],
+      [
+        140,
+        296
+      ]
+    ],
+    "dir": [
+      -0.97,
+      0.2
+    ],
+    "bbox": [
+      139,
+      164,
+      365,
+      159
+    ],
+    "maps": [
+      "photo-13-smooth.webp",
+      "photo-13-lift.webp"
+    ]
+  },
+  "14": {
+    "kind": "fur",
+    "hint": "轻抚胸前的白毛",
+    "anchor": [
+      421,
+      281
+    ],
+    "path": [
+      [
+        368,
+        179
+      ],
+      [
+        400,
+        167
+      ],
+      [
+        436,
+        176
+      ],
+      [
+        456,
+        170
+      ],
+      [
+        482,
+        167
+      ],
+      [
+        488,
+        202
+      ],
+      [
+        500,
+        258
+      ],
+      [
+        491,
+        308
+      ],
+      [
+        468,
+        355
+      ],
+      [
+        450,
+        378
+      ],
+      [
+        427,
+        384
+      ],
+      [
+        400,
+        366
+      ],
+      [
+        383,
+        331
+      ],
+      [
+        360,
+        316
+      ],
+      [
+        348,
+        290
+      ],
+      [
+        354,
+        226
+      ]
+    ],
+    "dir": [
+      0.05,
+      0.99
+    ],
+    "bbox": [
+      348,
+      167,
+      153,
+      217
+    ],
+    "maps": [
+      "photo-14-smooth.webp",
+      "photo-14-lift.webp"
+    ]
+  },
+  "15": {
+    "kind": "fur",
+    "hint": "顺着背毛轻抚",
+    "anchor": [
+      304,
+      156
+    ],
+    "path": [
+      [
+        117,
+        326
+      ],
+      [
+        114,
+        299
+      ],
+      [
+        118,
+        258
+      ],
+      [
+        128,
+        223
+      ],
+      [
+        149,
+        183
+      ],
+      [
+        177,
+        147
+      ],
+      [
+        211,
+        118
+      ],
+      [
+        248,
+        96
+      ],
+      [
+        290,
+        80
+      ],
+      [
+        341,
+        74
+      ],
+      [
+        390,
+        79
+      ],
+      [
+        435,
+        85
+      ],
+      [
+        467,
+        97
+      ],
+      [
+        485,
+        97
+      ],
+      [
+        480,
+        119
+      ],
+      [
+        481,
+        144
+      ],
+      [
+        488,
+        169
+      ],
+      [
+        502,
+        194
+      ],
+      [
+        517,
+        215
+      ],
+      [
+        493,
+        230
+      ],
+      [
+        469,
+        246
+      ],
+      [
+        452,
+        264
+      ],
+      [
+        440,
+        293
+      ],
+      [
+        428,
+        320
+      ],
+      [
+        428,
+        334
+      ],
+      [
+        470,
+        339
+      ],
+      [
+        464,
+        360
+      ],
+      [
+        448,
+        381
+      ],
+      [
+        418,
+        397
+      ],
+      [
+        383,
+        412
+      ],
+      [
+        341,
+        423
+      ],
+      [
+        293,
+        428
+      ],
+      [
+        241,
+        427
+      ],
+      [
+        198,
+        421
+      ],
+      [
+        166,
+        408
+      ],
+      [
+        138,
+        394
+      ],
+      [
+        123,
+        367
+      ]
+    ],
+    "dir": [
+      -0.9,
+      0.42
+    ],
+    "bbox": [
+      108,
+      66,
+      417,
+      372
+    ],
+    "maps": [
+      "photo-15-smooth.webp",
+      "photo-15-lift.webp"
+    ]
+  }
+};
+const albumSheet=album.querySelector('.album-sheet'),pic=albumSheet.querySelector('img'),tools=album.querySelector('.touch-tools'),hint=tools.querySelector('.touch-hint'),demoBtn=tools.querySelector('[data-demo]'),origBtn=tools.querySelector('[data-original]');
+const inlineBox=document.createElement('div');inlineBox.className='touch-inline';stage.insertBefore(inlineBox,readingWindow);inlineBox.hidden=true;
+let sheet=albumSheet,inlineN=-1,captureTarget=null;
+const layer=document.createElement('canvas'),zone=document.createElement('div'),dot=document.createElement('button');layer.width=760;layer.height=504;layer.className='touch-layer';zone.className='touch-zone';dot.className='touch-dot';dot.type='button';const cue=document.createElement('span');cue.className='cue';cue.setAttribute('aria-hidden','true');dot.append(cue);sheet.append(layer,zone,dot);
+const pen=layer.getContext('2d'),bit=(w,h)=>Object.assign(document.createElement('canvas'),{width:w,height:h}),base=bit(760,504),bc=base.getContext('2d',{willReadFrequently:true}),bound=(v,l=0,h=1)=>Math.max(l,Math.min(h,v)),reducedTouch=matchMedia('(prefers-reduced-motion: reduce)'),loaded=new Map();
+let hoverPoint=null;
+let s,idx=-1,token=0,ready=false,original=false,held=null,point=null,press=null,raf=0,automatic=0,until=0,trail=[],samples=[],wave=0,pull=null,power=0,to=0,angle=0,area=null,t0=0,masks=[];
+// Source coordinates of the photographed beads and their approximate half-width and half-height.
+const rainWindows = {
+  5: {beads:[[660,109,3.9,5.8],[516,37,2.7,5.0],[661,205,3.5,4.8],[660,255,3.3,4.7]], sweep:[0,59], run:110},
+  6: {beads:[[538.5,168.7,8.6,16.2],[648,94,3.7,6.4],[706,169,4.3,7.1],[565,175,1.9,3.5],[621,41,4.1,6.3]], sweep:[36,18], run:105}
+};
+
+function makeWindowRain(context, design) {
+  const width = context.canvas.width, height = context.canvas.height;
+  const pixels = context.getImageData(0,0,width,height).data;
+  const clean = new Uint8ClampedArray(pixels);
+  const pane = new Path2D();
+  s.path.forEach(([x,y],i) => i ? pane.lineTo(x,y) : pane.moveTo(x,y));
+  pane.closePath();
+  const pixelAt = (x,y) => 4 * (bound(Math.round(y),0,height-1)*width + bound(Math.round(x),0,width-1));
+  const inside = (x,y) => pen.isPointInPath(pane,x,y);
+  const smooth = t => { const u=bound(t); return u*u*(3-2*u); };
+  function capture([x,y,rx,ry]) {
+    const left=Math.floor(x-rx*1.34-2), top=Math.floor(y-ry*1.23-2);
+    const w=Math.ceil(2*(x-left))+1, h=Math.ceil(2*(y-top))+1;
+    const patch=bit(w,h), backing=patch.getContext('2d'), repair=backing.createImageData(w,h);
+    const sprite=bit(w,h), ink=sprite.getContext('2d'), sample=ink.createImageData(w,h);
+    const response=new Float32Array(w*h*3), dry=new Float32Array(w*h*3);
+    for (let j=0;j<h;j++) for (let i=0;i<w;i++) {
+      const px=left+i, py=top+j, dx=px-x, dy=(py-y)/ry;
+      const nx=dx/(rx*(1+.19*bound(dy,-1,1)));
+      const edge=smooth((1.2-Math.hypot(nx,dy))/.23);
+      const k=j*w+i, at=pixelAt(px,py);
+      const l=pixelAt(x-rx*1.63+dx*.28,py), r=pixelAt(x+rx*1.63+dx*.28,py);
+      const mix=bound(.5+.36*dx/rx);
+      for (let c=0;c<3;c++) {
+        dry[3*k+c]=edge ? pixels[l+c]+(pixels[r+c]-pixels[l+c])*mix : pixels[at+c];
+      }
+      repair.data[4*k+3]=sample.data[4*k+3]=Math.round(edge*255);
+    }
+    // Fill the small vacated footprint with light from all sides of its own window.
+    for (let pass=0;pass<44;pass++) {
+      for (let j=1;j<h-1;j++) for (let i=1;i<w-1;i++) {
+        const k=j*w+i, weight=repair.data[4*k+3]/255;
+        if (!weight) continue;
+        const at=pixelAt(left+i,top+j);
+        for(let c=0;c<3;c++) {
+          const n=3*k+c;
+          const average=(dry[n-3]+dry[n+3]+dry[n-3*w]+dry[n+3*w])*.25;
+          dry[n]=pixels[at+c]+(average-pixels[at+c])*weight;
+        }
+      }
+    }
+    for (let j=0;j<h;j++) for (let i=0;i<w;i++) {
+      const k=j*w+i, edge=repair.data[4*k+3]/255;
+      if (!edge) continue;
+      const at=pixelAt(left+i,top+j);
+      for (let c=0;c<3;c++) {
+        const background=dry[3*k+c], difference=pixels[at+c]-background;
+        repair.data[4*k+c]=background;
+        clean[at+c]=pixels[at+c]-difference*edge;
+        response[3*k+c]=difference/(difference>0?Math.max(1,255-background):Math.max(1,background));
+      }
+    }
+    backing.putImageData(repair,0,0);
+    return {x,y,rx,ry,left,top,w,h,patch,sprite,ink,sample,response};
+  }
+  const seeds=design.beads.map(capture);
+  const wetPattern=pen.createPattern(context.canvas,'no-repeat');
+  wetPattern.setTransform(new DOMMatrix().translate(1.6,1.1));
+  let moving=[], heldDrop=null, turn=0;
+  function makeDrop(seed,x,y,scale,fromHome) {
+    const drop={seed,x,y,scale,size:scale,targetX:x,targetY:y,startX:x,startY:y,
+      home:fromHome?[seed]:[],trace:[],speed:0,side:0,time:0,clock:0,travel:0,opacity:1,stretch:0};
+    moving.push(drop);
+    return drop;
+  }
+  function freeSeed(seed) { return !moving.some(d=>d.home.includes(seed)); }
+  function begin(p, marker) {
+    if (!marker && !inside(p.x,p.y)) return;
+    const point=marker?seeds[0]:p;
+    let drop=moving.find(d=>Math.hypot(d.x-point.x,d.y-point.y)<d.seed.rx*d.scale+12);
+    if (!drop) {
+      const seed=seeds.filter(freeSeed).reduce((best,v)=>
+        !best||Math.hypot(v.x-point.x,v.y-point.y)<Math.hypot(best.x-point.x,best.y-point.y)?v:best,null);
+      if (seed && Math.hypot(seed.x-point.x,seed.y-point.y)<Math.max(seed.rx*2.4,17)) {
+        drop=makeDrop(seed,seed.x,seed.y,1,true);
+      } else {
+        drop=makeDrop(seeds[1],point.x,point.y,.84,false);
+      }
+    }
+    if (moving.length>5) moving.shift();
+    drop.grabX=drop.x-p.x; drop.grabY=drop.y-p.y;
+    drop.targetX=drop.x; drop.targetY=drop.y; drop.time=0; drop.opacity=1;
+    heldDrop=drop;
+  }
+  function move(p) {
+    if (!heldDrop) return;
+    const x=p.x+heldDrop.grabX, y=p.y+heldDrop.grabY;
+    if (inside(x,y)) { heldDrop.targetX=x; heldDrop.targetY=y; }
+  }
+  function release() {
+    if (!heldDrop) return;
+    heldDrop.speed=8; heldDrop.time=0; heldDrop.travel=0;
+    heldDrop.startX=heldDrop.x; heldDrop.startY=heldDrop.y;
+    heldDrop=null;
+  }
+  function ambient() {
+    // Only one genuine small bead depins at a time. The large bead remains by the paw.
+    const choices=seeds.filter(seed=>seed!==seeds[0] && seed.rx>=2.5 && freeSeed(seed));
+    if (!choices.length || moving.length) return;
+    const seed=choices[turn++ % choices.length];
+    makeDrop(seed,seed.x,seed.y,1,true);
+  }
+  function advance(dt) {
+    for (const d of moving) {
+      const ox=d.x, oy=d.y;
+      d.time+=dt; d.clock+=dt;
+      if (d===heldDrop) {
+        const follow=1-Math.exp(-dt*24);
+        d.x+=(d.targetX-d.x)*follow; d.y+=(d.targetY-d.y)*follow;
+        if (dt>0) d.side=bound((d.x-ox)/dt,-28,28);
+      } else {
+        // Surface tension holds briefly. A larger bead then accelerates under its own weight.
+        if (d.time>.15) {
+          d.speed=Math.min(112,d.speed+dt*(52+5*d.seed.rx*d.size));
+          d.side*=Math.exp(-dt*8);
+          const drift=1.8*Math.sin(d.travel*.045+d.startX);
+          d.x+=dt*(d.side+drift); d.y+=dt*d.speed;
+          d.travel+=Math.hypot(d.x-ox,d.y-oy);
+        }
+        const reach=design.run*(d.seed.rx<5?.76:1);
+        d.opacity=1-smooth((d.travel-reach*.68)/(reach*.32));
+      }
+      if (Math.hypot(d.x-ox,d.y-oy)>.06 && inside(d.x,d.y)) {
+        for (const other of seeds) {
+          if (!freeSeed(other) || Math.hypot(d.x-other.x,d.y-other.y)>d.seed.rx*d.size+other.rx*.65) continue;
+          d.home.push(other);
+          const area=d.seed.rx*d.seed.ry;
+          d.size=Math.min(1.48,Math.sqrt(d.size*d.size + other.rx*other.ry/area));
+        }
+        const last=d.trace.at(-1);
+        if (!last || Math.hypot(d.x-last.x,d.y-last.y)>1.8) d.trace.push({x:d.x,y:d.y,t:d.clock});
+      }
+      if (d.trace.length>23) d.trace.shift();
+      d.scale+=(d.size-d.scale)*(1-Math.exp(-dt*10));
+      d.stretch+=((d===heldDrop?0:d.speed/510)-d.stretch)*(1-Math.exp(-dt*9));
+    }
+    moving=moving.filter(d=>d===heldDrop || d.opacity>.001);
+  }
+  function drawDrop(d) {
+    const b=d.seed, alpha=d.opacity;
+    if (!alpha) return;
+    for (const home of d.home) {
+      pen.globalAlpha=alpha;
+      pen.drawImage(home.patch,home.left,home.top);
+    }
+    // This faint track is the local photograph displaced by a fraction of a bead.
+    pen.strokeStyle=wetPattern; pen.lineCap='round';
+    for (let i=1;i<d.trace.length;i++) {
+      const a=d.trace[i-1], z=d.trace[i], life=bound(1-(d.clock-z.t)/.8)*i/d.trace.length;
+      if (!life) continue;
+      pen.globalAlpha=alpha*life*.54; pen.lineWidth=Math.max(.7,b.rx*d.scale*.34)*(.55+.45*life);
+      pen.beginPath();pen.moveTo(a.x,a.y);pen.lineTo(z.x,z.y);pen.stroke();
+    }
+    const sx=d.scale/Math.sqrt(1+d.stretch), sy=d.scale*(1+d.stretch);
+    const atHome=Math.hypot(d.x-b.x,d.y-b.y)<.15 && d.home[0]===b;
+    for (let j=0;j<b.h;j++) for (let i=0;i<b.w;i++) {
+      const k=4*(j*b.w+i);
+      if (!b.sample.data[k+3]) continue;
+      const dx=b.left+i-b.x,dy=b.top+j-b.y, px=d.x+dx*sx,py=d.y+dy*sy;
+      const at=pixelAt(px,py);
+      const bend=atHome?0:bound(1-(dx/b.rx)**2-(dy/b.ry)**2);
+      const rim=pixelAt(px-dx*bend*1.15,py-(dy*.94+2)*bend);
+      for(let c=0;c<3;c++){
+        const local=clean[at+c]+(clean[rim+c]-clean[at+c])*.62*bend;
+        const value=b.response[k/4*3+c];
+        b.sample.data[k+c]=local+(value>=0?255-local:local)*value;
+      }
+    }
+    b.ink.putImageData(b.sample,0,0);
+    pen.globalAlpha=alpha;
+    pen.drawImage(b.sprite,d.x+(b.left-b.x)*sx,d.y+(b.top-b.y)*sy,b.w*sx,b.h*sy);
+  }
+  return {
+    begin,move,release,ambient,advance,
+    brush(a,b) {
+      if (moving.length || heldDrop) return false;
+      const dx=b.x-a.x,dy=b.y-a.y,length=dx*dx+dy*dy;
+      if(length<4) return false;
+      const hit=seeds.find(seed=>{
+        const u=bound(((seed.x-a.x)*dx+(seed.y-a.y)*dy)/length);
+        return Math.hypot(seed.x-a.x-u*dx,seed.y-a.y-u*dy)<=seed.rx+5;
+      });
+      if(!hit) return false;
+      const drop=makeDrop(hit,hit.x,hit.y,1,true);
+      drop.side=bound(dx*.3,-7,7);
+      return true;
+    },
+    get active(){return moving.length>0;},
+    reset(){moving=[];heldDrop=null;},
+    draw(){pen.save();pen.clip(pane);for(const drop of moving)drawDrop(drop);pen.restore();}
+  };
+}
+
+const visibleGlassHosts=new Set();
+let rainGlass=null, rainTimeout=0;
+function rainVisible() {
+  return !!rainGlass && visibleGlassHosts.has(sheet) && !document.hidden && !original
+    && !document.querySelector('dialog[open]') && (sheet===albumSheet ? currentView==='photo' : !inlineBox.hidden && currentView==='story' && scrollY<movieEnd);
+}
+function stopRain() {
+  clearTimeout(rainTimeout); rainTimeout=0;
+  rainGlass?.reset();
+}
+function armRain(delay=1600) {
+  if (!rainVisible() || reducedTouch.matches || rainTimeout || raf || press || automatic || rainGlass.active) return;
+  rainTimeout=setTimeout(()=>{
+    rainTimeout=0;
+    if (!rainVisible() || reducedTouch.matches || press || automatic) return;
+    rainGlass.ambient();
+    if (rainGlass.active && !raf) raf=requestAnimationFrame(step);
+  },delay);
+}
+const rainObserver=new IntersectionObserver(entries=>{
+  for (const entry of entries) {
+    if (entry.isIntersecting) visibleGlassHosts.add(entry.target); else visibleGlassHosts.delete(entry.target);
+    if (entry.target===sheet && s?.kind==='glass') {
+      if (entry.isIntersecting) armRain(); else clear();
+    }
+  }
+});
+rainObserver.observe(albumSheet);rainObserver.observe(inlineBox);
+
+function clear(){stopRain();hoverPoint=null;if(raf)cancelAnimationFrame(raf);raf=automatic=until=t0=0;point=press=pull=null;const id=held;held=null;if(id!==null&&captureTarget?.hasPointerCapture(id))captureTarget.releasePointerCapture(id);captureTarget=null;trail=[];wave=power=to=angle=0;sheet.classList.remove('touch-held');pen.clearRect(0,0,760,504);
+ delete inlineBox.dataset.anchorKey;if(s){dot.style.left=s.anchor[0]/7.6+'%';dot.style.top=s.anchor[1]/5.04+'%'}
+ if(storyMaterial){storyMaterial=null;materialDirty=true;schedule()}}
+function selectUI(){tools.hidden=!s;layer.hidden=zone.hidden=dot.hidden=!s||!ready||original;demoBtn.hidden=origBtn.hidden=!s||!ready;origBtn.setAttribute('aria-pressed',String(original));origBtn.textContent=original?'回到互动':'对照原照';hint.textContent=s?.hint||'';sheet.dataset.effect=s?.kind||'still';sheet.dataset.photo=String(idx+1);cue.textContent=s?.hint||''}
+async function imageFor(src){if(!loaded.has(src)){const im=new Image();im.src=src;loaded.set(src,im.decode().then(()=>im))}return loaded.get(src)}
+function polygon(c){c.beginPath();s.path.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));c.closePath()}
+function activePoint(p){if(!s)return false;polygon(pen);return pen.isPointInPath(p.x,p.y)}
+function selectPhoto(n){if(n===idx)return;candidate=null;idx=n;dot.classList.remove('first-cue');const gen=++token;clear();rainGlass=null;ready=false;original=false;materialReady=false;area=null;s=canReadPhotoPixels && book[n]?.motion ? settings[n+1] : undefined;selectUI();
+
+ if(!s){sheet.dataset.effect='still';return}const def=s;zone.style.clipPath='polygon('+s.path.map(([x,y])=>x/7.6+'% '+y/5.04+'%').join(',')+')';dot.style.left=s.anchor[0]/7.6+'%';dot.style.top=s.anchor[1]/5.04+'%';dot.setAttribute('aria-label',s.hint+'，点击演示');dot.removeAttribute('title');
+ const src=book[n].image;
+ Promise.all([imageFor(src),...((def.maps||[]).map(name=>imageFor(textureUrl(name))))]).then(([photo,...maps])=>{if(gen!==token)return;bc.clearRect(0,0,760,504);bc.drawImage(photo,0,0,760,504);samples=maps;
+ if(s.kind==='glass')rainGlass=makeWindowRain(bc,rainWindows[idx+1]);
+ if(s.kind==='fur'){const [,,w,h]=s.bbox;masks=[bit(w,h),bit(w,h)].map(v=>v.getContext('2d'))}
+ if(s.kind==='fabric'){const xp=s.path.map(p=>p[0]),yp=s.path.map(p=>p[1]);const x=Math.max(0,Math.min(...xp)-1),y=Math.max(0,Math.min(...yp)-1),w=Math.min(760-x,Math.max(...xp)-x+2),h=Math.min(504-y,Math.max(...yp)-y+2);
+ const alpha=bit(w,h).getContext('2d');alpha.translate(-x,-y);polygon(alpha);alpha.fill();area={x,y,w,h,mask:alpha.getImageData(0,0,w,h).data,src:bc.getImageData(0,0,760,504).data,buf:pen.createImageData(w,h)}}
+ try{prepareSurface(photo,maps)}catch{materialReady=false}
+ ready=true;sheet.dataset.effect=s.kind;selectUI();armRain(1050);schedule()}).catch(()=>{if(gen!==token)return;s=null;ready=false;selectUI()})}
+const brush=bit(100,100),br=brush.getContext('2d'),grad=br.createRadialGradient(50,50,0,50,50,50);grad.addColorStop(0,'white');grad.addColorStop(.42,'#fffffff4');grad.addColorStop(.75,'#ffffff65');grad.addColorStop(1,'#ffffff00');br.fillStyle=grad;br.fillRect(0,0,100,100);
+// A small material renderer works in source-photo pixels, inside the selected material only.
+function makeMaterial() {
+  const surface = document.createElement('canvas');
+  const gl = surface.getContext('webgl', {alpha:true, antialias:false, depth:false, premultipliedAlpha:false});
+  if (!gl) return null;
+  const vertex = 'attribute vec2 pos; varying vec2 uv; void main(){ uv=vec2(pos.x,-pos.y)*.5+.5; gl_Position=vec4(pos,0.,1.); }';
+  const fragment = `
+    precision highp float;
+    varying vec2 uv;
+    uniform vec4 bounds, contact;
+    uniform vec2 grainDir;
+    uniform float cloth, strength, sofa;
+    uniform sampler2D photo, smoothMap, liftMap, field;
+    const vec2 size=vec2(760.,504.);
+    void main() {
+      vec2 at=bounds.xy+uv*bounds.zw;
+      vec4 smoothFur=texture2D(smoothMap,uv);
+      float pin=smoothstep(.02,.98,smoothFur.a);
+      if(pin<.003) discard;
+      if(cloth>.5){
+        vec2 pull=contact.zw-contact.xy;
+        float distancePulled=min(length(pull),104.);
+        vec2 dir=normalize(pull+vec2(.001));
+        vec2 right=vec2(-dir.y,dir.x);
+        vec2 rel=at-contact.zw;
+        float along=dot(rel,dir), across=dot(rel,right);
+        float influence=exp(-along*along/11500.-across*across/4250.)*pin*strength;
+        float bend=along*.077+.8*sin(across*.033)+across*across*.00017;
+        float crease=sin(bend), response=smoothstep(0.,44.,distancePulled);
+        vec2 offset=(dir*(.31+.14*crease)*distancePulled+right*4.*cos(bend*.61)*response)*influence;
+        float inside=texture2D(smoothMap,clamp(uv-offset/bounds.zw,0.,1.)).a;
+        vec3 tex=texture2D(photo,(at-offset*inside)/size).rgb;
+        float light=(.19*crease+.055*sin(bend*2.)) * response*influence;
+        gl_FragColor=vec4(tex*(1.+light)+max(light,0.)*.08,pin*smoothstep(.003,.22,influence)*response);
+      }else{
+        vec4 flow=texture2D(field,uv);
+        float weight=smoothstep(.008,.92,flow.a)*pin;
+        if(weight<.003) discard;
+        vec2 dir=flow.rg*2.-1.;
+        vec2 localGrain=normalize(mix(grainDir,vec2(.98,-.10),sofa*smoothstep(328.,358.,at.y)));
+        vec2 crossGrain=vec2(-localGrain.y,localGrain.x);
+        float bend=.37*dot(uv-.5,crossGrain)+.15*sin(dot(uv,localGrain)*3.1);
+        localGrain=normalize(localGrain+crossGrain*bend);
+        vec2 normal=vec2(-localGrain.y,localGrain.x);
+        float across=dot(at,normal), along=dot(at,localGrain);
+        float locks=sin(across*.44+.9*sin(along*.056)+.6*sin(across*.19));
+        float lay=dot(dir,localGrain), lift=1.-smoothstep(-.65,.32,lay);
+        vec2 displacement=(localGrain*(2.6*lay)+dir*(1.0+1.4*lift)
+          +normal*(1.35*locks+1.1*dot(dir,normal)))*weight;
+        vec2 moved=clamp(uv-displacement/bounds.zw,0.,1.);
+        vec4 groom=mix(texture2D(smoothMap,moved),texture2D(liftMap,moved),lift);
+        vec3 strand=texture2D(photo,(at-displacement*groom.a)/size).rgb;
+        float fibre=sin(across*1.11+.85*sin(along*.065));
+        vec2 sampleUv=at/size;
+        vec3 lit=texture2D(photo,sampleUv+normal*1.65/size).rgb;
+        vec3 shaded=texture2D(photo,sampleUv-normal*1.65/size).rgb;
+        float relief=clamp(dot(lit-shaded,vec3(.21,.72,.07))*2.6,-.19,.19);
+        float reflection=(relief*(.68+lift*.62)+locks*(.028+.021*lift)+fibre*.011)*weight;
+        vec3 result=mix(strand,groom.rgb,.71*groom.a);
+        result+=reflection*mix(vec3(.7),strand,.52);
+        gl_FragColor=vec4(result,weight);
+      }
+    }`;
+  const program=gl.createProgram();
+  for (const [type,source] of [[gl.VERTEX_SHADER,vertex],[gl.FRAGMENT_SHADER,fragment]]) {
+    const shader=gl.createShader(type);gl.shaderSource(shader,source);gl.compileShader(shader);
+    if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS)) return null;
+    gl.attachShader(program,shader);gl.deleteShader(shader);
+  }
+  gl.linkProgram(program);
+  if(!gl.getProgramParameter(program,gl.LINK_STATUS))return null;
+  gl.useProgram(program);
+  const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
+  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
+  const attr=gl.getAttribLocation(program,'pos');gl.enableVertexAttribArray(attr);gl.vertexAttribPointer(attr,2,gl.FLOAT,false,0,0);
+  const u=Object.fromEntries(['bounds','contact','grainDir','cloth','strength','sofa'].map(k=>[k,gl.getUniformLocation(program,k)]));
+  const textures=['photo','smoothMap','liftMap','field'].map((name,i)=>{
+    const texture=gl.createTexture();gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,texture);
+    for(const key of [gl.TEXTURE_MAG_FILTER,gl.TEXTURE_MIN_FILTER])gl.texParameteri(gl.TEXTURE_2D,key,gl.LINEAR);
+    for(const key of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,key,gl.CLAMP_TO_EDGE);
+    gl.uniform1i(gl.getUniformLocation(program,name),i);return texture;
+  });
+  function upload(slot,image){gl.activeTexture(gl.TEXTURE0+slot);gl.bindTexture(gl.TEXTURE_2D,textures[slot]);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,image)}
+  const flow=bit(1,1), ink=flow.getContext('2d'), brushes=new Map();
+  function stamp(q){
+    const key=Math.round(Math.atan2(q.dy,q.dx)*8/Math.PI);
+    if(!brushes.has(key)){
+      const canvas=bit(64,64),c=canvas.getContext('2d'),a=key*Math.PI/8;
+      const color=Math.round(127.5+127.5*Math.cos(a))+','+Math.round(127.5+127.5*Math.sin(a))+',128';
+      const g=c.createRadialGradient(32,32,0,32,32,32);
+      for(const [pos,alpha] of [[0,1],[.38,.98],[.73,.44],[1,0]])g.addColorStop(pos,'rgba('+color+','+alpha+')');
+      c.fillStyle=g;c.fillRect(0,0,64,64);brushes.set(key,canvas);
+    }
+    return brushes.get(key);
+  }
+  let box;
+  return {
+    prepare(photo,maps,rect,mask){
+      box=rect;const [x,y,w,h]=box;surface.width=w;surface.height=h;
+      gl.viewport(0,0,w,h);gl.uniform4f(u.bounds,x,y,w,h);gl.uniform2fv(u.grainDir,s.dir);gl.uniform1f(u.sofa,Number(idx===14));
+      flow.width=Math.ceil(w/3);flow.height=Math.ceil(h/3);
+      gl.uniform1f(u.cloth,Number(s.kind==='fabric'));
+      upload(0,photo);upload(1,mask||maps[0]);upload(2,mask||maps[1]);upload(3,flow);
+    },
+    draw(t){
+      if(gl.isContextLost())return false;
+      const [x,y,w,h]=box;
+      if(s.kind==='fur'){
+        ink.clearRect(0,0,flow.width,flow.height);
+        ink.save();ink.scale(flow.width/w,flow.height/h);
+        for(const q of trail){
+          const age=(t-q.t)/(q.light?900:1650);
+          if(age>=1)continue;
+          ink.globalAlpha=(q.light?.76:1)*(1-age*age)*(1-age*age);
+          ink.drawImage(stamp(q),q.x-x-q.r,q.y-y-q.r,q.r*2,q.r*2);
+        }
+        ink.restore();upload(3,flow);
+      }else if(pull){
+        gl.uniform4f(u.contact,pull.a.x,pull.a.y,pull.b.x,pull.b.y);gl.uniform1f(u.strength,power);
+      }else return true;
+      gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+      pen.drawImage(surface,x,y);return true;
+    }
+  };
+}
+let material, materialReady=false;
+function prepareSurface(photo,maps){
+  materialReady=false;
+  if(!['fur','fabric'].includes(s.kind))return;
+  if(material===undefined){try{material=makeMaterial()}catch{material=null}}
+  if(!material)return;
+  if(s.kind==='fur')material.prepare(photo,maps,s.bbox);
+  else{
+    const {x,y,w,h}=area,mask=bit(w,h),c=mask.getContext('2d');
+    c.filter='blur(2px)';c.translate(-x,-y);polygon(c);c.fill();
+    material.prepare(photo,maps,[x,y,w,h],mask);
+  }
+  materialReady=true;
+}
+
+function dab(p,dx,dy,t,light=false){if(!activePoint(p))return;const r=light?bound(24*760/sheet.clientWidth,27,45):bound(39*760/sheet.clientWidth,45,73);let dir=s.dir;if(idx===14&&p.y>342)dir=[.98,-.10];trail.push({x:p.x,y:p.y,r,light,dx:dx||(!dy?dir[0]:0),dy:dy||(!dx?dir[1]:0),k:dx*dir[0]+dy*dir[1]>=0?0:1,t});if(trail.length>160)trail.shift()}
+function paintFur(t){trail=trail.filter(v=>t-v.t<1800);if(materialReady&&material.draw(t))return;const [x,y,w,h]=s.bbox;for(const c of masks)c.clearRect(0,0,w,h);
+ for(const q of trail){const f=q.light?.76*bound(1-(t-q.t)/900):bound(1-(t-q.t-260)/1540);masks.forEach((c,k)=>{c.globalAlpha=f*(q.k===k?1:.78);c.globalCompositeOperation=q.k===k?'source-over':'destination-out';c.drawImage(brush,q.x-x-q.r,q.y-y-q.r*.82,q.r*2,q.r*1.64)})}
+ masks.forEach((c,k)=>{c.globalAlpha=1;c.globalCompositeOperation='source-in';c.drawImage(samples[k],0,0);c.globalCompositeOperation='source-over';pen.drawImage(c.canvas,x,y)})}
+function paintFabric(){if(!pull||power<.01)return;if(materialReady&&material.draw(performance.now()))return;const {x,y,w,h,mask,src,buf}=area;const {a,b}=pull,dx=bound(b.x-a.x,-85,85),dy=bound(b.y-a.y,-70,70),n=Math.hypot(dx,dy)||1;
+ for(let j=0;j<h;j++)for(let i=0;i<w;i++){const k=(j*w+i)*4;if(mask[k+3]<1){buf.data[k+3]=0;continue}const xx=i+x,yy=j+y,along=((xx-b.x)*dx+(yy-b.y)*dy)/n,across=(-(xx-b.x)*dy+(yy-b.y)*dx)/n;
+ const fall=Math.exp(-along*along/6600-across*across/3100)*power;const fold=Math.sin(along*.087+.18*Math.sin(across*.052));const shift=fall*(.16+.10*fold);
+ const sx=bound(Math.round(xx-dx*shift),0,759),sy=bound(Math.round(yy-dy*shift),0,503);const sourceIn=mask[((sy-y)*w+sx-x)*4+3];const valid=sx>=x&&sx<x+w&&sy>=y&&sy<y+h&&sourceIn>120;const z=((valid?sy:yy)*760+(valid?sx:xx))*4;
+ for(let c=0;c<3;c++)buf.data[k+c]=src[z+c]+fold*fall*Math.min(36,7+n*.4);buf.data[k+3]=mask[k+3]*Math.min(1,fall*3)}pen.putImageData(buf,x,y)}
+function triangle(tex,A,B,D,sa,sb,sd){pen.save();pen.beginPath();pen.moveTo(...A);pen.lineTo(...B);pen.lineTo(...D);pen.closePath();pen.clip();
+ const ux=sb[0]-sa[0],uy=sb[1]-sa[1],vx=sd[0]-sa[0],vy=sd[1]-sa[1],det=ux*vy-uy*vx;if(Math.abs(det)>1){const ax=((B[0]-A[0])*vy-(D[0]-A[0])*uy)/det,bx=((B[1]-A[1])*vy-(D[1]-A[1])*uy)/det,cx=((D[0]-A[0])*ux-(B[0]-A[0])*vx)/det,dx=((D[1]-A[1])*ux-(B[1]-A[1])*vx)/det;pen.transform(ax,bx,cx,dx,A[0]-ax*sa[0]-cx*sa[1],A[1]-bx*sa[0]-dx*sa[1]);pen.drawImage(tex,0,0)}pen.restore()}
+function paintBox(){if(angle<.002)return;const a=[225,424],b=[617,341],theta=1.11-angle*2.27,dy=Math.sin(theta),dx=Math.sin(theta);const c=[617+122*dx,341+126*dy-46*Math.sin(angle*Math.PI)],d=[225+49*dx,424+145*dy-52*Math.sin(angle*Math.PI)];
+ pen.save();pen.beginPath();pen.moveTo(...a);pen.lineTo(...b);pen.lineTo(730,450);pen.lineTo(526,511);pen.lineTo(251,511);pen.closePath();pen.clip();pen.globalAlpha=bound(angle*14);pen.drawImage(samples[1],0,0,760,504);pen.restore();
+ const tex=samples[0],w=tex.width,h=tex.height;triangle(tex,a,b,c,[0,0],[w,0],[w,h]);triangle(tex,a,c,d,[0,0],[w,h],[0,h]);pen.beginPath();pen.moveTo(...d);pen.lineTo(...c);pen.strokeStyle='#765839';pen.lineWidth=1.45;pen.stroke();
+ pen.save();pen.beginPath();pen.moveTo(...a);pen.lineTo(...b);pen.lineTo(...c);pen.lineTo(...d);pen.closePath();pen.clip();
+ const shade=pen.createLinearGradient(a[0],a[1],d[0]+.1,d[1]+.1);
+ shade.addColorStop(0,'rgba(43,31,22,'+(.18*angle)+')');shade.addColorStop(.18,'rgba(94,67,43,'+(.09*angle)+')');shade.addColorStop(1,'rgba(255,232,190,'+(.18*angle)+')');
+ pen.fillStyle=shade;pen.fillRect(0,0,760,504);pen.restore();
+ dot.style.left=(d[0]*.44+c[0]*.56)/7.6+'%';dot.style.top=bound((d[1]*.44+c[1]*.56)/5.04,5,95)+'%'}
+function start(p,t,marker=false){point=p;press={a:p,b:p,moved:false};if(s.kind==='fur')dab(p,0,0,t);
+ if(s.kind==='fabric'){pull=press;power=.85}
+ if(s.kind==='glass')rainGlass.begin(p,marker);if(s.kind==='box')press.initial=angle;wake(2)}
+function drag(p,t){if(!press)return;const dx=p.x-point.x,dy=p.y-point.y,len=Math.hypot(dx,dy);if(len<1.4)return;
+ if(Math.hypot(p.x-press.a.x,p.y-press.a.y)>5)press.moved=true;
+ if(s.kind==='fur'){const steps=Math.min(32,Math.ceil(len/9));for(let i=1;i<=steps;i++)dab({x:point.x+dx*i/steps,y:point.y+dy*i/steps},dx,dy,t)}
+ if(s.kind==='glass')rainGlass.move(p);
+ if(s.kind==='fabric'){pull.b=p;power=1}if(s.kind==='box'){
+  const lift=press.a.y-p.y,sideways=(p.x-press.a.x)*.77;
+  to=bound(press.initial+(Math.abs(sideways)>Math.abs(lift)?sideways:lift)/145)
+ }point=p;wake(2)}
+function release(){if(s?.kind==='glass'){if(reducedTouch.matches){clear();return}rainGlass.release()}press=point=null;to=0;wake(2)}
+function step(t){raf=0;if(!ready||original||(sheet===albumSheet?currentView!=='photo':inlineBox.hidden)){clear();return}
+ if(s.kind==='glass'){
+    if(!rainVisible()){clear();return}
+    if(!press && !automatic && t0 && t-t0<32){raf=requestAnimationFrame(step);return}
+ }
+ const dt=t0?bound((t-t0)/1000,.001,.08):1/60;t0=t;
+ if(automatic){
+   const u=(t-automatic)/(demoStroke?.duration??850);
+   if(u<1){
+     const ax=demoStroke?.x??s.anchor[0], ay=demoStroke?.y??s.anchor[1];
+     if(!press)start({x:ax,y:ay},t);
+     const path=demoStroke?[demoStroke.dx,demoStroke.dy]:s.kind==='box'?[0,-151]:[-53,33];
+     const a=.5-.5*Math.cos(Math.PI*bound(u));
+     drag({x:ax+a*path[0],y:ay+a*path[1]},t);
+   }else{automatic=0;release()}
+ }
+ pen.clearRect(0,0,760,504);if(s.kind==='fur'){
+   paintFur(t);
+   pen.save();pen.globalCompositeOperation='destination-in';polygon(pen);pen.fill();pen.restore();
+ }if(s.kind==='fabric'){if(!press)power*=Math.exp(-dt*5);paintFabric()}if(s.kind==='glass'){rainGlass.advance(dt);rainGlass.draw()}
+ if(s.kind==='box'){if(!press&&!automatic)to*=Math.exp(-dt*6);const speed=press?17:9,delta=angle-to,decay=Math.exp(-speed*dt);
+ const impulse=wave+speed*delta;angle=to+(delta+impulse*dt)*decay;wave=(wave-speed*impulse*dt)*decay;paintBox()}
+ if(sheet===inlineBox&&renderer&&s.kind!=='glass'){storyMaterial={layer,source:base,photo:idx};materialDirty=true;schedule()}
+ const active=s.kind==='glass'?rainGlass.active:t<until;
+ if(press||automatic||active){if(!raf)raf=requestAnimationFrame(step)}
+ else{clear();armRain(2050);if(sheet===inlineBox)schedule()}}
+function wake(sec){sheet.classList.add('touch-held');until=performance.now()+sec*1000;if(!raf)raf=requestAnimationFrame(step)}
+function compare(v){clear();original=v;selectUI();if(!v)armRain()}
+let demoStroke=null;
+function play(){
+ if(!ready||!s)return;
+ compare(false);
+ const now=performance.now(), glass=s.kind==='glass'?rainWindows[idx+1]:null;
+ if(reducedTouch.matches){
+   const a=glass?glass.beads[0]:s.anchor, p={x:a[0],y:a[1]};
+   start(p,now);drag({x:p.x+(s.kind==='fur'?s.dir[0]*48:18),y:p.y+(s.kind==='box'?-75:16)},now);
+   cancelAnimationFrame(raf);raf=0;pen.clearRect(0,0,760,504);
+   if(s.kind==='fur')paintFur(now);
+   if(s.kind==='fabric')paintFabric();
+   if(s.kind==='box'){angle=to;paintBox()}
+   if(glass){rainGlass.advance(.10);rainGlass.draw()}
+   const gen=token;setTimeout(()=>{if(gen===token&&held===null&&!automatic)clear()},450);
+   return;
+ }
+ if(s.kind==='fur'){
+   const a=s.anchor,dir=s.dir;
+   const reach=sign=>{let last=0;for(let n=5;n<=155;n+=5){if(!activePoint({x:a[0]+sign*dir[0]*n,y:a[1]+sign*dir[1]*n}))break;last=n}return last*.86};
+   const before=reach(-1),after=reach(1);demoStroke={x:a[0]-dir[0]*before,y:a[1]-dir[1]*before,dx:dir[0]*(before+after),dy:dir[1]*(before+after),duration:1120};
+ }else if(glass){
+   const [x,y]=glass.beads[0], [dx,dy]=glass.sweep;
+   demoStroke={x,y,dx,dy,duration:820};
+ }else demoStroke=null;
+ automatic=now;wake(3)}
+function pos(e){const r=sheet.getBoundingClientRect();return{x:(e.clientX-r.left)*760/r.width,y:(e.clientY-r.top)*504/r.height}}
+let candidate=null;
+for(const host of [albumSheet,inlineBox]) host.addEventListener('pointerdown',e=>{
+  if(!ready || !s || original || !e.isPrimary || e.button!==0 || held!==null) return;
+  const target=physicalTarget(e),marker=dot.contains(target);
+  if(!marker && target!==zone) return;
+  candidate={id:e.pointerId,host:sheet,marker,source:marker?dot:zone,
+    screenX:e.clientX,screenY:e.clientY,p:pos(e)};
+});
+
+function brushMaterial(e) {
+  if(e.pointerType!=='mouse' || e.buttons || automatic || press || !ready || original ||
+     reducedTouch.matches || !(e.target===zone || dot.contains(e.target)) ||
+     (sheet===albumSheet ? currentView!=='photo' : inlineBox.hidden)) { hoverPoint=null;return; }
+  const p=pos(e),prev=hoverPoint;
+  hoverPoint=activePoint(p)?p:null;
+  if(!prev || !hoverPoint) return;
+  const dx=p.x-prev.x,dy=p.y-prev.y,len=Math.hypot(dx,dy);
+  if(len<1 || len>115) return;
+  const t=performance.now();
+  if(s.kind==='fur') {
+    const count=Math.ceil(len/7);
+    for(let i=1;i<=count;i++) dab({x:prev.x+dx*i/count,y:prev.y+dy*i/count},dx,dy,t,true);
+    until=Math.max(until,t+930);
+  } else if(s.kind==='glass') {
+    if(!rainVisible() || !rainGlass.brush(prev,p)) return;
+  } else if(s.kind==='fabric') {
+    pull={a:prev,b:{x:p.x+bound(dx,-12,12),y:p.y+bound(dy,-12,12)}};
+    power=.50;until=t+750;
+  } else if(s.kind==='box') {
+    to=bound(to+(dx*.35-dy)/210,0,.24);
+    if(to<.01 && angle<.01)return;
+    until=t+800;
+  } else return;
+  if(!raf) raf=requestAnimationFrame(step);
+}
+window.addEventListener('pointermove',e=>{
+  if(candidate?.id===e.pointerId && held===null) {
+    if(!e.buttons || candidate.host!==sheet || !ready || original){candidate=null;return;}
+    if(Math.hypot(e.clientX-candidate.screenX,e.clientY-candidate.screenY)<gestureDistance(e.pointerType)) return;
+    const dragStart=candidate;
+    candidate=null;
+    if(automatic || press)clear();
+    held=e.pointerId;captureTarget=dragStart.source;
+    try { captureTarget.setPointerCapture(held); } catch {}
+    start(dragStart.p,performance.now(),dragStart.marker);
+  }
+  if(held!==e.pointerId) { if(held===null)brushMaterial(e);return; }
+  if(!press)return;
+  const samples=e.getCoalescedEvents?.();
+  for(const sample of samples?.length?samples:[e])drag(pos(sample),performance.now());
+});
+function endContact(e,cancel) {
+  if(candidate?.id===e.pointerId) candidate=null;
+  if(held!==e.pointerId)return;
+  const captured=captureTarget;
+  held=null;captureTarget=null;
+  if(captured?.hasPointerCapture(e.pointerId))captured.releasePointerCapture(e.pointerId);
+  if(cancel){clear();armRain();}
+  else release();
+}
+window.addEventListener('pointerup',e=>endContact(e,false));
+window.addEventListener('pointercancel',e=>endContact(e,true));
+window.addEventListener('lostpointercapture',e=>{if(held===e.pointerId)endContact(e,true);});
+window.addEventListener('pointerout',e=>{
+  if(!e.relatedTarget && (candidate?.id===e.pointerId || held===e.pointerId) && !captureTarget?.hasPointerCapture(e.pointerId))endContact(e,true);
+});
+const discovered=new Set();
+for(const handle of [dot,zone])handle.addEventListener('pointerenter',e=>{
+ if(!s||discovered.has(idx)||e.pointerType!=='mouse')return;
+ discovered.add(idx);dot.classList.add('first-cue');clearTimeout(dot.cueTimer);
+ dot.cueTimer=setTimeout(()=>dot.classList.remove('first-cue'),1450);
+});
+dot.onclick=e=>{if(!e.detail || !gesture?.moved)play();};
+demoBtn.onclick=play;origBtn.onclick=()=>compare(!original);
+
+
+function mount(host,n){
+ if(sheet!==host){clear();
+   for(const name of ['mask-image','mask-repeat','mask-position','mask-size','--photo-weight'])layer.style.removeProperty(name);
+   delete inlineBox.dataset.anchorKey;sheet=host;host.append(layer,zone,dot);idx=-1}
+ selectPhoto(n);
+}
+function syncSurface(){
+ if(currentView==='photo'){inlineBox.hidden=true;mount(albumSheet,photoNumber)}
+ else if(currentView==='story'&&inlineN>=0&&!reducedTouch.matches&&!document.querySelector('dialog[open]')&&scrollY<movieEnd){inlineBox.hidden=false;mount(inlineBox,inlineN)}
+ else{inlineBox.hidden=true;if(sheet===inlineBox||raf||held!==null)clear()}
+}
+document.addEventListener('buding-page',()=>{if(currentView==='photo')mount(albumSheet,photoNumber)});
+document.addEventListener('buding-view',syncSurface);
+
+// Keep the current target through small wheel reversals while the two photographs overlap.
+const anchorCandidates=new WeakMap();
+storyFrameHook=(sceneA,sceneB,blend,travel)=>{
+ const handoff = touchScene === sceneA ? .58 : touchScene === sceneB ? .42 : .5;
+ const second=blend>=handoff,view=second?sceneB:sceneA,q=second?0:travel;
+ touchScene=view;
+ const num=frameOrder[view.photoIndex??view.id],def=canReadPhotoPixels && book[num]?.motion ? settings[num+1] : undefined;
+ inlineN=def?num:-1;
+ if(!def||currentView!=='story'||document.querySelector('dialog[open]')||reducedTouch.matches){inlineBox.hidden=true;if(sheet===inlineBox&&(held!==null||raf))clear();return}
+
+ const frame=artFrame(view),[rx,ry,rw,rh]=frame;
+ const [fx,fy,ax,ay]=lens(view,frame);
+ const shot=renderer&&view.id!==9?shots[view.cover?0:view.id+1].camera:[0,0,0],push=q*(2-q),z=1-shot[2]*push;
+ const cx=rx+rw/2,cy=ry+rh/2,ww=rw/fx/z,hh=rh/fy/z;
+ const x=(cx-rw*ax/fx+shot[0]*push-cx*(1-z))/z,y=(cy-rh*ay/fy+shot[1]*push-cy*(1-z))/z;
+ Object.assign(inlineBox.style,{left:x*100+'%',top:y*100+'%',width:ww*100+'%',height:hh*100+'%'});
+ syncSurface();
+ const matte=sceneMatte(view,frame);
+ if(sheet===inlineBox&&(!renderer||s?.kind==='glass')){
+   const weight=second?ease(.48,.80,blend):1-ease(.20,.52,blend);
+   layer.style.setProperty('--photo-weight',String(weight));
+   Object.assign(layer.style,{maskImage:maskUrl(matte),maskRepeat:'no-repeat',
+     maskPosition:(rx-x)*viewportWidth+'px '+(ry-y)*viewportHeight+'px',maskSize:rw/ww*100+'% '+rh/hh*100+'%'});
+ }
+ if(sheet===inlineBox&&s&&ready){
+ const layoutKey=[num,x,y,ww,hh,viewportWidth,viewportHeight].join('/');
+ if(inlineBox.dataset.anchorKey===layoutKey)return;
+ inlineBox.dataset.anchorKey=layoutKey;
+ const visible=(p)=>{const xx=x+p[0]/760*ww,yy=y+p[1]/504*hh;
+ const px=(xx-rx)/rw,py=(yy-ry)/rh;
+ return xx>26/viewportWidth&&xx<1-26/viewportWidth&&yy>.125&&yy<.85&&px>.06&&px<.94&&py>.08&&py<.94&&matte.visible(px,py)};
+ let a=def.anchor;
+ if(!visible(a)){
+   if(!anchorCandidates.has(def)){
+     const points=[];
+     for(let yy=16;yy<504;yy+=20)for(let xx=16;xx<760;xx+=20){
+       if(activePoint({x:xx,y:yy}))points.push([xx,yy]);
+     }
+     const distance=p=>Math.hypot(p[0]-def.anchor[0],p[1]-def.anchor[1]);
+     anchorCandidates.set(def,points.sort((p,q)=>distance(p)-distance(q)));
+   }
+   a=anchorCandidates.get(def).find(visible);
+ }
+ if(a){dot.style.left=a[0]/7.6+'%';dot.style.top=a[1]/5.04+'%';dot.dataset.align=x+a[0]/760*ww>.71?'left':'right'}else{inlineBox.hidden=true;delete inlineBox.dataset.anchorKey}
+ }
+};
+document.addEventListener('close',()=>{schedule();syncSurface()},true);
+reducedTouch.addEventListener('change',syncSurface);
+
+window.addEventListener('blur',()=>{candidate=null;clear();});
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)clear();else armRain()});
+ window.addEventListener('focus',()=>armRain());
+ document.addEventListener('close',()=>armRain(),true);
+ reducedTouch.addEventListener('change',()=>{if(s?.kind==='glass'){clear();armRain()}});
+
+ syncSurface();schedule();
+}
+    showRoute(routeAtAddress(),routeState(),true);
+</script>
+</body>
+</html>

@@ -58,7 +58,7 @@ function project(row: TimelineRow, sample: boolean): PublicItem[] {
   return result.success ? [result.data] : [];
 }
 
-export async function readPublishedView(itemId?: string, photos = false) {
+export async function readPublishedView(itemId?: string, photos = false, itemIds?: readonly string[]) {
   const env = readSiteEnv();
   if (env.ci || !env.environment || !env.DATABASE_URL ||
       !env.SUPABASE_PROJECT_REF || !env.EXPECTED_DATABASE_HOST) return { items: [], sample: false };
@@ -70,6 +70,8 @@ export async function readPublishedView(itemId?: string, photos = false) {
   const kindFilter = photos ? "and i.kind = 'photo'" : "";
   const order = photos ? "a.approved_at desc, i.id desc" : "v.local_date desc nulls last, i.position asc, s.received_at asc, i.id asc";
   const itemFilter = itemId ? `and i.id = $${values.push(itemId)}` : "";
+
+  const collectionFilter = itemIds ? `and i.id = any($${values.push(itemIds)}::uuid[])` : "";
 
   const rows = await withWebsiteDb((db) => queryRows<TimelineRow>(db, `
     select i.id as item_id, i.kind, i.position, i.exclusion, i.withdrawn_at,
@@ -90,7 +92,7 @@ export async function readPublishedView(itemId?: string, photos = false) {
     join approvals a on a.item_id = i.id and a.version_id = v.id
     join item_usage_rights r on r.item_id = i.id
     left join item_version_display d on d.version_id = v.id
-    where s.source = $1 ${eventFilter} ${itemFilter} ${kindFilter}
+    where s.source = $1 ${eventFilter} ${itemFilter} ${kindFilter} ${collectionFilter}
       and (i.kind = 'diary' or d.processed_media_ref = case
         when s.source = 'memorial-review-sample' then 'memorial-sample/approved-photo'
         else 'memorial/display/' || i.id || '/' || v.id end)
