@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { storyDiaries, storyPhotos, storyTexture } from "./catalog";
+import { scenePhotoIndices, storyDiaries, storyPhotos, storyTexture } from "./catalog";
 import { renderStory } from "./render";
 
 const markup = '<script id="entries"><!-- STORY_ENTRIES --></script><script id="photos"><!-- STORY_PHOTOS --></script>';
@@ -21,6 +21,29 @@ describe("the Buding story", () => {
     expect(photos[0].image).toBe("");
     expect(photos[14]).toEqual({ image: "/api/media/cover", date: "", title: "Cover", motion: true });
     expect(doc).not.toContain("<script>Second paragraph");
+  });
+
+  it("keeps all ten public photo chapters when their diary is absent", () => {
+    const publicPhotos = scenePhotoIndices.map((slot, index) => {
+      const photo = storyPhotos[slot];
+      return {
+        ...photo, kind: "photo" as const, currentVersionId: photo.originalVersion,
+        localDate: index === 0 ? null : "2025-09-03", title: "Chapter photo " + (index + 1),
+        publicMediaRef: "/api/media/photo-" + slot,
+      };
+    });
+    const render = (items: typeof publicPhotos) => JSON.parse(
+      renderStory(markup, items).match(/<script id="entries">(.+?)<\/script>/)?.[1] ?? "null"
+    );
+
+    const chapters = render(publicPhotos);
+    expect(chapters.map((chapter: { visible: boolean }) => chapter.visible)).toEqual(Array(10).fill(true));
+    expect(chapters.map((chapter: { photo: string }) => chapter.photo)).toEqual(publicPhotos.map((photo) => photo.publicMediaRef));
+    expect(chapters[0]).toMatchObject({
+      title: "Chapter photo 1", date: "", age: "", paragraphs: [], quote: [],
+    });
+    expect(chapters[1]).toMatchObject({ title: "Chapter photo 2", date: "2025-09-03" });
+    expect(render(publicPhotos.slice(1))[0]).toMatchObject({ visible: false, photo: "", paragraphs: [] });
   });
 
   it("preloads the current public cover and embeds a poster only for its original photo", () => {
