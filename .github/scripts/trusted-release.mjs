@@ -30,6 +30,25 @@ function isMaintainer(login) {
 }
 
 const approvedFoundationRepairs = new Map([
+  [75, {
+    branch: "skin/buding-story-2609",
+    reviewedBase: "c7fb8c6325f47e7bd4768981d1981735a799f70a",
+    reviewedHead: "297a83a5cd111f92cd1c8f2fa74cb55ee93a065f",
+    paths: [
+      "e2e/acceptance/home.spec.ts",
+      "e2e/features/memorial/layout.spec.ts",
+      "src/app/page.tsx",
+      "src/app/photos/page.tsx",
+      "src/app/route.ts",
+      "src/app/story-texture/[asset]/route.ts",
+      "src/features/public/story/appearance.json",
+      "src/features/public/story/buding-client-story.html",
+      "src/features/public/story/catalog.ts",
+      "src/features/public/story/render.test.ts",
+      "src/features/public/story/render.ts",
+      "src/features/public/timeline.ts",
+    ],
+  }],
   [71, {
     branch: "skin/memorial-from-54-2607",
     reviewedBase: "75d178774946d4da67becbf895c60976def71eac",
