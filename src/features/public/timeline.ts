@@ -18,10 +18,14 @@ type TimelineRow = Pick<BusinessRow<"items">, "kind" | "position" | "exclusion" 
     approved_version_id: BusinessRow<"approvals">["version_id"];
     approval_public_view: BusinessRow<"approvals">["public_view"];
     rights_public_view: BusinessRow<"item_usage_rights">["public_view"];
+    has_replacement?: boolean;
   };
 
 const timelineLimit = 100;
-const publicItemSchema = publishedTimelineItemSchema.extend({ localDate: publishedTimelineItemSchema.shape.localDate.nullable() });
+const publicItemSchema = publishedTimelineItemSchema.extend({
+  localDate: publishedTimelineItemSchema.shape.localDate.nullable(),
+  hasReplacement: z.boolean().optional(),
+});
 type PublicItem = z.infer<typeof publicItemSchema>;
 
 function project(row: TimelineRow, sample: boolean): PublicItem[] {
@@ -54,6 +58,7 @@ function project(row: TimelineRow, sample: boolean): PublicItem[] {
       (sample ? sampleDisplayKey : displayKey(row.item_id, row.current_version_id))
       ? "/api/media/" + row.item_id : undefined,
     diaryText: row.kind === "diary" ? row.diary_text ?? undefined : undefined,
+    ...(row.has_replacement === undefined ? {} : { hasReplacement: row.has_replacement }),
   });
   return result.success ? [result.data] : [];
 }
@@ -73,13 +78,17 @@ export async function readPublishedView(itemId?: string, photos = false, itemIds
 
   const collectionFilter = itemIds ? `and i.id = any($${values.push(itemIds)}::uuid[])` : "";
 
+  const replacementProjection = itemIds ? `, exists (
+      select 1 from review_photo_replacements p
+      where p.item_id = i.id and p.version_id = v.id and p.state = 'approved'
+    ) as has_replacement` : "";
   const rows = await withWebsiteDb((db) => queryRows<TimelineRow>(db, `
     select i.id as item_id, i.kind, i.position, i.exclusion, i.withdrawn_at,
            v.id as current_version_id, to_char(v.local_date, 'YYYY-MM-DD') as local_date,
            case when i.kind = 'diary' then v.diary_text end as diary_text,
            a.version_id as approved_version_id, a.published,
            a.public_view as approval_public_view, r.public_view as rights_public_view,
-           d.title, d.caption, d.processed_media_ref
+           d.title, d.caption, d.processed_media_ref${replacementProjection}
     from submissions s
     join items i on i.submission_id = s.id
     join lateral (
