@@ -927,7 +927,8 @@ html[data-album-entry] body, html[data-view="feed"] body, html[data-view="photo"
       section.toggleAttribute('data-long-title',entry.title.length>=7);
       section.setAttribute('aria-hidden','true');
       const lead=tag('div','','reading-part');
-      lead.append(tag('p',dateLabel(entry),'reading-date'),tag('h2',entry.title,'reading-title'),verse(entry.quote));
+      lead.append(tag('p',dateLabel(entry),'reading-date'),tag('h2',entry.title,'reading-title'));
+      if (entry.quote.length) lead.append(verse(entry.quote));
       section.append(lead);
       const more=followOn.get(number);
       if (more) {
@@ -1049,7 +1050,7 @@ html[data-album-entry] body, html[data-view="feed"] body, html[data-view="photo"
       const button = tag('button', '', 'chapter-link');
       button.type = 'button';
       button.setAttribute('aria-current', 'false');
-      const preview = Object.assign(new Image(), { src: entry.photo || blankPhoto, alt: '', loading: 'lazy' });
+      const preview = Object.assign(new Image(), { loading: 'lazy', alt: '', src: entry.photo || blankPhoto });
       button.append(preview, tag('span', entry.title, 'chapter-title'), tag('span', entry.age, 'chapter-age'));
       button.addEventListener('click', () => {
         indexDialog.close();
@@ -1106,7 +1107,7 @@ html[data-album-entry] body, html[data-view="feed"] body, html[data-view="photo"
       article.append(
         tag('p', dateLabel(entry), 'scene-date'),
         tag('h2', entry.title),
-        Object.assign(new Image(), { src: entry.photo || blankPhoto, alt: entry.alt, width: 760, height: 504, loading: 'lazy' }),
+        Object.assign(new Image(), { loading: 'lazy', alt: entry.alt, width: 760, height: 504, src: entry.photo || blankPhoto }),
         ...entry.paragraphs.map(paragraph)
       );
       plain.append(article);
@@ -1120,7 +1121,8 @@ html[data-album-entry] body, html[data-view="feed"] body, html[data-view="photo"
       stage.dataset.side = entry.side;
       stage.dataset.chapter = String(index);
       exposeReading(index);
-      stage.querySelector('.primary-label').textContent = index ? '读这篇日记' : '开始翻阅';
+      stage.querySelector('.primary-label').textContent = index === 0 ? '开始翻阅' :
+        entry.paragraphs.length ? '读这篇日记' : '看这张照片';
       position.hidden = previous.hidden = following.hidden = index === 0;
       position.querySelector('output').textContent = index + ' / ' + sceneCount;
       progressTrack.setAttribute('aria-valuemax', String(sceneCount));
@@ -2261,8 +2263,9 @@ html[data-album-entry] body, html[data-view="feed"] body, html[data-view="photo"
       const time = album.querySelector('time');
       time.dateTime = photo.date; time.textContent = photo.date.replaceAll('-','.');
       album.querySelector('.detail-age').textContent = layout.age || diary.age;
-      album.querySelector('.detail-diary').hidden = !diary.visible;
-      album.querySelector('.detail-diary h2').textContent = diary.visible ? '日记 · ' + diary.title : '';
+      const hasDiary = diary.paragraphs.length > 0;
+      album.querySelector('.detail-diary').hidden = !hasDiary;
+      album.querySelector('.detail-diary h2').textContent = hasDiary ? '日记 · ' + diary.title : '';
       album.querySelector('.detail-prose').replaceChildren(...diary.paragraphs.map(paragraph));
       const back = album.querySelector('[data-return-feed]');
       back.href = addressFor({...next,view:'feed'});

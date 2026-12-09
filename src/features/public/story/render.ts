@@ -54,12 +54,14 @@ export function renderStory(document: string, items: StoryItem[], posterWebp?: s
     if (!scene || !photo) throw new Error('Story catalog and artwork do not align');
     const diary = available.get(itemId);
     const paragraphs = diary?.kind === "diary" ? (diary.diaryText ?? "").split(/\n\s*\n/).map((text) => text.trim()).filter(Boolean) : [];
+    const hasDiary = paragraphs.length > 0;
+    const date = hasDiary ? diary?.localDate ?? "" : photo.date;
     return {
       ...scene,
-      visible: paragraphs.length > 0,
-      title: paragraphs.length ? diary?.title || "日记" : "",
-      date: paragraphs.length ? diary?.localDate ?? "" : "",
-      age: paragraphs.length && diary?.localDate ? scene.age : "",
+      visible: hasDiary || Boolean(photo.image),
+      title: hasDiary ? diary?.title || "日记" : photo.title,
+      date,
+      age: date ? scene.age : "",
       photo: photo.image,
       alt: photo.title,
       paragraphs,
