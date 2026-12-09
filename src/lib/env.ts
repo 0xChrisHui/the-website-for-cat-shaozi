@@ -17,6 +17,7 @@ const siteSchema = z.object({
   DATABASE_URL: optional,
   APP_ORIGIN: z.url().optional(),
   SITE_COVER_ITEM_ID: z.uuid().optional(),
+  STORY_COVER_POSTER_WEBP: optional,
   TEST_CALLBACK_ORIGIN: https,
   PROD_CALLBACK_ORIGIN: https,
   GROK_INTAKE_TOKEN: z.string().min(32).optional(),

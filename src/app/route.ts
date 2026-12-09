@@ -1,10 +1,12 @@
 ﻿import { readPublishedView } from "@/features/public/timeline";
 import { storyItemIds } from "@/features/public/story/catalog";
 import { readStoryDocument } from "@/features/public/story/render";
+import { readSiteEnv } from "@/lib/env";
 
 export async function GET() {
   const { items } = await readPublishedView(undefined, false, storyItemIds).catch(() => ({ items: [] }));
-  return new Response(await readStoryDocument(items), {
+  const poster = items.length ? readSiteEnv().STORY_COVER_POSTER_WEBP : undefined;
+  return new Response(await readStoryDocument(items, poster), {
     headers: {
       "Content-Type": "text/html; charset=utf-8",
       "Cache-Control": "private, no-store",

@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#e4e9e2">
   <title>布丁的前两年</title>
+  <!-- STORY_COVER_PRELOAD -->
   <script>
     if (/^#\/album(?:[/?]|$)/.test(location.hash) || /^\/r\/[a-f0-9]{40}\/album(?:\/|$)/.test(location.pathname)) {
       document.documentElement.dataset.albumEntry='';
@@ -339,6 +340,14 @@ body {background:#e6eae2}
 .primary-mark::after {content:"";position:absolute;right:0;top:-3px;width:6px;height:6px;transform:rotate(-45deg);border-right:1px solid;border-bottom:1px solid}
 .position {gap:9px}.position output {font:11px var(--sans);letter-spacing:.08em;font-variant-numeric:tabular-nums}
 .fallback img {mask-size:100% 100%;mask-repeat:no-repeat}
+.opening-cover,.opening-poster {
+  left:25.5%;top:-2.8%;width:79%;height:105.5%;object-position:54% 50%;
+}
+.opening-poster {z-index:1}
+.stage:not([data-cover]) .opening-poster {display:none}
+@media (orientation:portrait) and (max-width:1100px) {
+  .opening-cover,.opening-poster {left:-9%;top:5.8%;width:118%;height:min(63%,116.5vw)}
+}
 .photo-pass {position:absolute;inset:0;overflow:hidden}
 .photo-pass + .photo-pass {
   mask-image:linear-gradient(99deg,#000 35%,transparent 65%);
@@ -629,7 +638,7 @@ html[data-album-entry] body, html[data-view="feed"] body, html[data-view="photo"
   <main id="growth-story">
     <div class="movie" id="top">
       <section class="stage" data-cover data-side="left" aria-label="布丁的前两年">
-        <div class="fallback" aria-hidden="true"><div class="photo-pass"><img alt=""></div><div class="photo-pass"><img alt=""></div></div>
+        <div class="fallback" aria-hidden="true"><div class="photo-pass"><img class="opening-cover" alt="" <!-- STORY_COVER_SOURCE -->><!-- STORY_COVER_POSTER --></div><div class="photo-pass"><img alt=""></div></div>
         <canvas aria-hidden="true" hidden></canvas>
         <div class="invite-tools"><button type="button" class="utility" data-invite hidden>邀请共创</button></div><header class="stage-header">
           <a class="logo" href="/" aria-label="首页">布丁</a>
@@ -834,7 +843,8 @@ html[data-album-entry] body, html[data-view="feed"] body, html[data-view="photo"
     const stage = document.querySelector('.stage');
     const canvas = stage.querySelector('canvas');
     const readingWindow = stage.querySelector('.reading-window');
-    const fallback = [...stage.querySelectorAll('.fallback img')];
+    const fallback = [...stage.querySelectorAll('.photo-pass > img:first-child')];
+    const openingPoster = stage.querySelector('.opening-poster');
     const indexDialog = document.querySelector('.index-dialog');
     const diaryDialog = document.querySelector('.diary-dialog');
     const indexList = indexDialog.querySelector('ol');
@@ -874,7 +884,13 @@ html[data-album-entry] body, html[data-view="feed"] body, html[data-view="photo"
       return element;
     }
 
-    const photos = [...slots.map(({ photo }) => photo || blankPhoto), rainLeadPhoto, coverPhoto].map((src) => Object.assign(new Image(), { src }));
+    const chapterSources = [...slots.map(({ photo }) => photo || blankPhoto), rainLeadPhoto];
+    const coverImage = new Image();
+    coverImage.fetchPriority = 'high';
+    coverImage.src = coverPhoto;
+    const coverReady = coverImage.decode();
+    coverReady.then(() => openingPoster?.remove(), () => {});
+    const photos = [...chapterSources.map(() => new Image()), coverImage];
 
     let current = 0;
     let diaryIndex = 0;
@@ -1292,7 +1308,8 @@ html[data-album-entry] body, html[data-view="feed"] body, html[data-view="photo"
         const photo=String(scene.photoIndex??scene.id);
         const pass=image.parentElement;
         if(image.dataset.scene!==photo) {
-          image.src=scene.photo;image.dataset.scene=photo;
+          if (image.getAttribute('src') !== scene.photo) image.src=scene.photo;
+          image.dataset.scene=photo;
           pass.style.background='radial-gradient(ellipse at 66% 52%,color-mix(in srgb,#'+scene.wash+' 15%,#'+scene.paper+'),#'+scene.paper+' 80%)';
         }
         if(index) pass.style.maskPosition=(100*(1-blend))+'% 50%';
@@ -1899,7 +1916,14 @@ html[data-album-entry] body, html[data-view="feed"] body, html[data-view="photo"
       if (!canReadPhotoPixels || currentView !== 'story' || startingWebGL || renderer || skipWebGL || reduced.matches) return;
       startingWebGL = true;
       try {
-        await Promise.all(photos.map((photo) => photo.decode()));
+        await coverReady;
+        if (currentView !== 'story' || reduced.matches) return;
+        await Promise.all(chapterSources.map((src, index) => {
+          const image = photos[index];
+          image.fetchPriority = 'low';
+          if (!image.src) image.src = src;
+          return image.decode();
+        }));
         if (currentView !== 'story' || reduced.matches) return;
         const gl = canvas.getContext('webgl', { alpha: false, antialias: false, depth: false });
         if (!gl) { skipWebGL = true; return; }
