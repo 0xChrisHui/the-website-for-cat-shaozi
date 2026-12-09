@@ -23,6 +23,36 @@ describe("the Buding story", () => {
     expect(doc).not.toContain("<script>Second paragraph");
   });
 
+  it("preloads the current public cover and embeds a poster only for its original photo", () => {
+    const photo = storyPhotos[14];
+    const media = "/api/media/cover";
+    const cover = {
+      ...photo, currentVersionId: photo.originalVersion, kind: "photo" as const,
+      localDate: null, publicMediaRef: media, hasReplacement: false,
+    };
+    const poster = Buffer.from("RIFF0000WEBP").toString("base64");
+    const template = '<!-- STORY_COVER_PRELOAD --><img <!-- STORY_COVER_SOURCE -->><!-- STORY_COVER_POSTER -->';
+    const original = renderStory(template, [cover], poster);
+    expect(original).toContain('<link rel="preload" as="image" fetchpriority="high" href="' + media + '">');
+    expect(original).toContain('<img fetchpriority="high" src="' + media + '">');
+    expect(original).toContain('src="data:image/webp;base64,' + poster + '"');
+
+    for (const current of [
+      { ...cover, hasReplacement: true },
+      { ...cover, hasReplacement: undefined },
+      { ...cover, currentVersionId: "new-version" },
+    ]) {
+      const html = renderStory(template, [current], poster);
+      expect(html).toContain('src="' + media + '"');
+      expect(html).not.toContain("data:image");
+    }
+    const fallback = { ...cover, ...storyPhotos[11], publicMediaRef: "/api/media/fallback" };
+    expect(renderStory(template, [fallback], poster)).toContain('src="/api/media/fallback"');
+    expect(renderStory(template, [fallback], poster)).not.toContain("data:image");
+    expect(renderStory(template, [], poster)).toBe("<img >");
+    expect(renderStory(template, [cover], '<script>')).not.toContain("data:image");
+  });
+
   it("rejects texture paths outside the approved artwork catalog", () => {
     expect(storyTexture("photo-07-flap.jpg")?.key).toBe("memorial/story-textures/v1/07-flap");
     expect(storyTexture("photo-07-flap.webp")).toBeNull();

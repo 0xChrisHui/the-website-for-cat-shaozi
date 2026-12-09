@@ -11,6 +11,7 @@ type StoryItem = {
   title?: string;
   publicMediaRef?: string;
   diaryText?: string;
+  hasReplacement?: boolean;
 };
 
 const templateFile = join(process.cwd(), "src/features/public/story/buding-client-story.html");
@@ -27,7 +28,14 @@ function excerpt(paragraphs: string[]) {
   return [excerpt.slice(0, cut), excerpt.slice(cut, cut + 28)].filter(Boolean);
 }
 
-export function renderStory(document: string, items: StoryItem[]) {
+function coverPoster(base64: string | undefined) {
+  if (!base64 || base64.length > 28_000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(base64)) return "";
+  const header = Buffer.from(base64.slice(0, 16), "base64");
+  if (header.toString("ascii", 0, 4) !== "RIFF" || header.toString("ascii", 8, 12) !== "WEBP") return "";
+  return '<img class="opening-poster" alt="" src="data:image/webp;base64,' + base64 + '">';
+}
+
+export function renderStory(document: string, items: StoryItem[], posterWebp?: string) {
   const available = new Map(items.map((item) => [item.itemId, item]));
   const book = storyPhotos.map(({ itemId, originalVersion }) => {
     const item = available.get(itemId);
@@ -58,9 +66,22 @@ export function renderStory(document: string, items: StoryItem[]) {
       postscript: index === 5 && paragraphs.some((text) => text.includes("站起来时腿已经麻了。")) ? "站起来时腿已经麻了。" : "",
     };
   });
-  return document.replace(/<!-- STORY_(ENTRIES|PHOTOS) -->/g, (_marker, key: string) => toScriptJson(key === "ENTRIES" ? entries : book));
+  const cover = book[14]?.image ? book[14] : book.findLast((photo) => photo.image);
+  const coverUrl = cover?.image.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+  const originalCover = available.get(storyPhotos[14].itemId);
+  const markers = {
+    ENTRIES: toScriptJson(entries),
+    PHOTOS: toScriptJson(book),
+    COVER_PRELOAD: coverUrl ? '<link rel="preload" as="image" fetchpriority="high" href="' + coverUrl + '">' : "",
+    COVER_SOURCE: coverUrl ? 'fetchpriority="high" src="' + coverUrl + '"' : "",
+    COVER_POSTER: cover?.motion && cover === book[14] && originalCover?.hasReplacement === false
+      ? coverPoster(posterWebp)
+      : "",
+  };
+  return document.replace(/<!-- STORY_(ENTRIES|PHOTOS|COVER_PRELOAD|COVER_SOURCE|COVER_POSTER) -->/g,
+    (_marker, key: keyof typeof markers) => markers[key]);
 }
 
-export async function readStoryDocument(items: StoryItem[]) {
-  return renderStory(await template(), items);
+export async function readStoryDocument(items: StoryItem[], posterWebp?: string) {
+  return renderStory(await template(), items, posterWebp);
 }
