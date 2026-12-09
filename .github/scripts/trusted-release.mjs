@@ -33,7 +33,7 @@ const approvedFoundationRepairs = new Map([
   [78, {
     branch: "fix/memorial-2612",
     reviewedBase: "8986a7c4c4936a28c431816a75b5b3af248b5d0b",
-    reviewedHead: "ed1ca04341a8d3f1366c84ec630ab22cc4b0cf34",
+    reviewedHead: "aff8e5c8a3404fd0407e81100ec048ac9bbda1e6",
     paths: [
       ".env.example",
       "src/app/route.ts",
