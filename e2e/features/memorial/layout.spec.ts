@@ -4,15 +4,20 @@ import { assertPage } from "../../support/assert-page";
 test("首页与匿名时间线", async ({ page, pageErrors, api }, info) => {
   await page.emulateMedia({ colorScheme: "dark" });
   expect((await page.goto("/"))?.status()).toBe(200);
-  await expect(page.locator("body")).toHaveCSS("background-color", "rgb(250, 248, 243)");
-  await expect(page.getByRole("link", { name: "首页", exact: true })).toHaveText("猫咪纪念站");
-  await expect(page.getByRole("link", { name: "照片", exact: true })).toHaveAttribute("href", "/photos");
-  const hero = page.getByRole("img", { name: "一只橘白猫闭眼小憩" });
-  const showsFallback = await hero.count() > 0;
-  if (!process.env.BASE_URL) expect(showsFallback).toBe(true);
-  await assertPage(page, pageErrors, info);
-  await page.getByRole("link", { name: "时间线", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "布丁的前两年" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "首页", exact: true })).toHaveText("布丁");
+  await expect(page.locator('a[href="/timeline"]')).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "相册", exact: true })).toHaveAttribute("href", "#/album");
+  await page.getByRole("link", { name: "相册", exact: true }).click();
+  await expect(page).toHaveURL(/#\/album$/);
+  await expect(page.getByRole("heading", { name: "布丁的相册" })).toBeVisible();
+  await page.goto("/photos");
+  await expect(page.locator('a[href="/timeline"]')).toHaveCount(0);
+
+  await page.goto("/timeline");
   await expect(page.getByRole("heading", { name: "时间线" })).toBeVisible();
+  const showsFallback = await page.getByText("预览样片与虚构日记").count() > 0;
+  if (!process.env.BASE_URL) expect(showsFallback).toBe(true);
 
   if (showsFallback) {
     await expect(page.getByText("预览样片与虚构日记")).toBeVisible();

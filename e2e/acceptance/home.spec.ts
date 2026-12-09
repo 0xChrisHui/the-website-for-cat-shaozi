@@ -5,9 +5,9 @@ import foundation from "./delivered/foundation.json" with { type: "json" };
 test("首页健康", async ({ page, pageErrors }, info) => {
   const response = await page.goto("/");
   expect(response?.status()).toBe(200);
-  await expect(page.getByRole("heading", { name: "首页" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "布丁的前两年" })).toBeVisible();
   await expect(page.getByRole("link", { name: "首页" })).toBeVisible();
-  await expect(page.locator('a[href="/maintain"]')).toHaveCount(0);
+  await expect(page.locator('a[href="/maintain"], a[href="/timeline"]')).toHaveCount(0);
   await assertPage(page, pageErrors, info);
 });
 
