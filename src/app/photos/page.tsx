@@ -11,7 +11,6 @@ export default async function PhotosPage() {
     <section className="public-page pb-12">
       <header className="public-intro">
         <h1 className="public-title">照片</h1>
-        <Link href="/timeline" className="public-text-link">时间线</Link>
       </header>
       {gallery?.items.length ? (
         <ul className="photo-gallery">
