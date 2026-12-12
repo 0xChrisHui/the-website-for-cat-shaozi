@@ -11,7 +11,6 @@ import { bindInboxItem, draftToken, inboxMetadata, inboxPlan } from "@/features/
 import { canPublish, inboxPageSize, readInboxSubmissions, readReviewItems, type ReviewScope } from "@/features/review/store";
 import { sampleDisplayKey } from "@/features/public/media-key";
 import { withWebsiteDb } from "@/lib/supabase/database";
-import { readShaoziLaunch } from "@/lib/shaozi-submissions";
 import { setAutoApproval, prepareSample, retryInbox, withdrawInbox } from "./actions";
 import { InboxButton, InboxPreview, RefreshInbox } from "./inbox-controls";
 import { inboxHref, legacyReviewHref, type InboxQuery } from "./query";
@@ -33,19 +32,13 @@ const messages: Record<string, string> = {
 
 export async function ReviewInbox({ scope, status, query }: { scope: ReviewScope; status?: string; query: InboxQuery }) {
   if (!scope.ready) return scope.sample ? null : <p role="status">审核数据库暂不可用。</p>;
-  const launch = scope.sample ? undefined : readShaoziLaunch();
   const { entries, more, automatic } = await withWebsiteDb(async (db) => {
     const rows = await readInboxSubmissions(db, scope, query.state, query.page, query.entry);
     const entries = [];
     for (const row of rows.slice(0, inboxPageSize)) {
       const items = await readReviewItems(db, row.id);
       const setup = await readRealPreparation(db, row.id, row.received_at);
-      const story = launch && (launch.firstSubmissions.includes(row.id) || row.received_at > new Date(launch.receivedAfter))
-        ? await db.query<{ version_id: string; ready: boolean; attempts: number; has_motion: boolean }>(
-          "select version_id, ready, attempts, motion is not null as has_motion from shaozi_story_photos where version_id=any($1::uuid[])",
-          [items.filter((item) => item.kind === "photo").map((item) => item.version_id)],
-        ) : undefined;
-      entries.push({ row, items, setup, story: story && new Map(story.rows.map((entry) => [entry.version_id, entry])) });
+      entries.push({ row, items, setup });
     }
     return { entries, more: rows.length > inboxPageSize, automatic: !scope.sample && await readAutoApproval(db) };
   });
@@ -57,7 +50,7 @@ export async function ReviewInbox({ scope, status, query }: { scope: ReviewScope
   const secret = scope.sample && sampleSecret();
   const ticket = scope.sample && secret && createPublicSampleTicket(scope.sample, secret);
 
-  function content({ row, items, setup, story }: (typeof entries)[number]) {
+  function content({ row, items, setup }: (typeof entries)[number]) {
     const live = items.filter((item) => !item.withdrawn_at);
     const metadata = (item: (typeof items)[number]) => inboxMetadata(item, setup.metadata(item.position), setup.found);
     const bindings = live.map((item) => bindInboxItem(item, metadata(item)));
@@ -89,16 +82,10 @@ export async function ReviewInbox({ scope, status, query }: { scope: ReviewScope
 
       const draft = !item.withdrawn_at && !item.approval && !item.historical_approval;
       const localDate = item.local_date;
-      const storyStatus = story?.get(item.version_id);
       const label = photo ? "照片 " + number : "日记";
       return <li key={item.id} className="min-w-0 space-y-2 rounded-md border p-3">
         <h3 className="font-medium">{label}{item.title && " · " + item.title}</h3>
         {localDate && <p>条目日期 <time dateTime={localDate}>{localDate}</time></p>}
-        {story && photo && canPublish(item, false) && (
-          <p>Story · {item.approved_replacement_id ? "原照" : storyStatus?.ready
-            ? (storyStatus.has_motion ? "动效已就绪" : "原照已就绪")
-            : storyStatus && storyStatus.attempts >= 3 ? "制作失败" : "处理中"}</p>
-        )}
         {draft && hints.date && hints.date !== localDate && <p>收件日期提示 {hints.date}</p>}
         {item.withdrawn_at ? <p>已撤下</p> : item.approval ? <p>
           {item.approval.published && canPublish(item, Boolean(scope.sample)) ? "已发布" : "已审核 · 私有"}
