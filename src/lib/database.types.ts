@@ -300,6 +300,32 @@ export type Database = {
           "version_id"?: string;
         };
       };
+      "shaozi_story_photos": {
+        Row: {
+          "attempts": number;
+          "motion": Json | null;
+          "next_attempt_at": string;
+          "ready": boolean;
+          "reason": string | null;
+          "version_id": string;
+        };
+        Insert: {
+          "attempts"?: number;
+          "motion"?: Json | null;
+          "next_attempt_at"?: string;
+          "ready"?: boolean;
+          "reason"?: string | null;
+          "version_id": string;
+        };
+        Update: {
+          "attempts"?: number;
+          "motion"?: Json | null;
+          "next_attempt_at"?: string;
+          "ready"?: boolean;
+          "reason"?: string | null;
+          "version_id"?: string;
+        };
+      };
       "site_settings": {
         Row: {
           "key": string;

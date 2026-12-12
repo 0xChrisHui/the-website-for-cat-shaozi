@@ -1,6 +1,7 @@
 import "server-only";
 
 import { diagnosticsEnabled } from "@/lib/env";
+import { readShaoziLaunch } from "@/lib/shaozi-submissions";
 import { readPublishedTimeline } from "./timeline";
 
 export const samplePhotos = {
@@ -31,7 +32,7 @@ export const sampleTimeline = [
 
 export async function readTimelineView() {
   const published = await readPublishedTimeline();
-  if (published.length === 0 && diagnosticsEnabled()) {
+  if (published.length === 0 && diagnosticsEnabled() && !readShaoziLaunch()) {
     return { kind: "sample", items: sampleTimeline } as const;
   }
   return { kind: "published", items: published } as const;
