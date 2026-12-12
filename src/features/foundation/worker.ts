@@ -5,10 +5,12 @@ import { createBlobReader } from "@/lib/adapters/blob";
 import type { JobInput, WorkerContext } from "@/lib/contracts/jobs";
 import { permanentDeploymentKind, type TestDeploymentReleaseSource } from "@/lib/contracts/permanent";
 import { readWorkerEnv } from "@/lib/env";
+import { readShaoziLaunch } from "@/lib/shaozi-submissions";
 import { assertDatabaseIdentity, queryRows, workerDatabase, type BusinessRow } from "@/lib/supabase/database";
 import { displayJobKind, prepareIntakeDisplays, prepareReviewDisplay, reviewDisplayBlob } from "@/features/intake/review-display";
 import { handleJob as intake } from "@/features/intake/jobs";
 import { createAutoApprover } from "@/features/review/auto-approve";
+import { processNextShaoziPhoto } from "@/features/review/shaozi-story-worker";
 import { handleJob as review } from "@/features/review/jobs";
 import * as permanentJobs from "@/features/permanent/jobs";
 import { privateExportBlob } from "@/features/exports/blob";
@@ -50,6 +52,7 @@ export async function runWorker(
   photoAdapters?: (outboundSignal: AbortSignal) => TestPhotoAdapters,
 ) {
   const env = readWorkerEnv();
+  const launch = readShaoziLaunch();
   if (!env.WORKER_FILE_ROOT || !env.WORKER_FILE_ROOT.startsWith("/")) throw new Error("WORKER_FILE_ROOT");
   const root = env.WORKER_FILE_ROOT;
   const { pool, role, schema } = workerDatabase();
@@ -96,6 +99,7 @@ export async function runWorker(
   }
 
   const { BLOB_READ_WRITE_TOKEN: exportToken, BLOB_STORE_HOST: exportHost } = env;
+  let storyTask: Promise<void> | undefined;
   async function removeExport(key: string) {
     if (!exportToken || !exportHost) throw new Error("Export cleanup configuration");
     const signal = AbortSignal.any([lostConnection.signal, AbortSignal.timeout(10_000)]);
@@ -132,8 +136,32 @@ export async function runWorker(
     let nextExportCleanup = 0;
     let nextAutoReview = 0;
     const autoApprove = exportToken && exportHost ? createAutoApprover(transaction, {
-      root, blob: reviewDisplayBlob(exportToken, exportHost), signal: photoSignal,
+      root, blob: reviewDisplayBlob(exportToken, exportHost), signal: photoSignal, launch,
     }) : undefined;
+    if (launch && exportToken && exportHost) {
+      const story = workerDatabase();
+      const storyBlob = reviewDisplayBlob(exportToken, exportHost);
+      storyTask = (async () => {
+        try {
+          while (!photoSignal.aborted) {
+            try {
+              const client = await story.pool.connect();
+              try {
+                await assertDatabaseIdentity(client, story.role, story.schema);
+                await processNextShaoziPhoto(client, launch, storyBlob, env.SHAOZI_VISION_MODEL ?? "", photoSignal);
+              } finally {
+                client.release();
+              }
+            } catch {
+              if (!photoSignal.aborted) console.warn("Story 工作器将在下次轮询恢复");
+            }
+            await delay(5000, undefined, { signal: photoSignal }).catch(() => undefined);
+          }
+        } finally {
+          await story.pool.end();
+        }
+      })();
+    }
     while (!stop.signal.aborted) {
       if (Date.now() >= nextHealthCheck) {
         nextHealthCheck = Date.now() + 15 * 60 * 1000;
@@ -274,6 +302,8 @@ export async function runWorker(
     }
     if (!healthy) throw new Error("Worker connection lost");
   } finally {
+    stop.abort();
+    await storyTask;
     connection.release(true);
     await pool.end();
   }
