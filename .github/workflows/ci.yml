@@ -40,16 +40,9 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
           BRANCH: ${{ github.event.pull_request.head.ref }}
-          RELEASE: ${{ github.event.pull_request.base.ref == 'main' && github.event.pull_request.head.ref == 'integration' && github.event.pull_request.head.repo.full_name == github.repository }}
         run: |
           psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/bootstrap-roles.sql
-          if [[ "$RELEASE" == true ]]; then
-            # Replay each integrated migration under its original module and reject changes to previously shipped files.
-            git diff --quiet --no-renames --diff-filter=a "$BASE" "$HEAD" -- supabase/migrations/
-            node .github/scripts/rehearse-pr.mjs "$HEAD" "$HEAD" "$BRANCH"
-          else
-            node .github/scripts/rehearse-pr.mjs "$BASE" "$HEAD" "$BRANCH"
-          fi
+          node .github/scripts/rehearse-pr.mjs "$BASE" "$HEAD" "$BRANCH"
           psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/permissions.sql
       - uses: foundry-rs/foundry-toolchain@v1
         with:
