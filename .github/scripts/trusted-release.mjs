@@ -30,34 +30,6 @@ function isMaintainer(login) {
 }
 
 const approvedFoundationRepairs = new Map([
-  [83, {
-    branch: "fix/memorial-261221",
-    reviewedBase: "e637c5ee5b41d25952f95035ac7d6168e22e8848",
-    reviewedHead: "ad652ba7653706b56380c4ce52bf0af3dc3cd056",
-    paths: [
-      ".env.example",
-      "docs/decisions/memorial.md",
-      "src/app/maintain/review/inbox.tsx",
-      "src/app/route.ts",
-      "src/app/story-texture/[asset]/route.ts",
-      "src/features/foundation/worker.ts",
-      "src/features/public/sample-content.ts",
-      "src/features/public/story/shaozi.test.ts",
-      "src/features/public/story/shaozi.ts",
-      "src/features/public/timeline.ts",
-      "src/features/review/auto-approve.ts",
-      "src/features/review/shaozi-browser.ts",
-      "src/features/review/shaozi-metadata.test.ts",
-      "src/features/review/shaozi-metadata.ts",
-      "src/features/review/shaozi-motion.ts",
-      "src/features/review/shaozi-story-worker.ts",
-      "src/lib/contracts/shaozi-story.ts",
-      "src/lib/database.types.ts",
-      "src/lib/env.ts",
-      "src/lib/shaozi-submissions.ts",
-      "supabase/migrations/20261212120000_memorial_shaozi_story.sql",
-    ],
-  }],
   [78, {
     branch: "fix/memorial-2612",
     reviewedBase: "8986a7c4c4936a28c431816a75b5b3af248b5d0b",
