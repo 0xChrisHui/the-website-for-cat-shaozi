@@ -33,7 +33,6 @@ const siteSchema = z.object({
 });
 const workerSchema = z.object({
   ...shared,
-  SHAOZI_VISION_MODEL: optional,
   WORKER_DATABASE_URL: optional,
   WORKER_FILE_ROOT: optional,
   WORKER_NOTIFY_ENDPOINT: https,
