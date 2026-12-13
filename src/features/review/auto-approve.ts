@@ -4,6 +4,7 @@ import { prepareReviewDisplay, type reviewDisplayBlob } from "@/features/intake/
 import { displayKey } from "@/features/public/media-key";
 import { stage0IntakeSource } from "@/lib/contracts/intake";
 import { readAutoApproval } from "./auto-settings";
+import { applyDiaryMetadata } from "./diary-metadata/apply";
 import { inboxPlan } from "./inbox-policy";
 import { writeInboxApproval } from "./inbox-write";
 import { readRealPreparation } from "./mail-preparation";
@@ -108,6 +109,8 @@ export function createAutoApprover(transaction: Transaction, { root, blob, signa
           if (current?.version !== setting.version || current.sender !== setting.sender ||
               !(await pendingSubmissions(client, current, null, submission.id)).length) return { value: undefined, exportChanged: false };
           // The settings toggle, submission edits and approvals all hold this scope lock.
+          // Fill the date, tags and title still empty from the diary first. This never blocks the approval.
+          await applyDiaryMetadata(client, await readReviewItems(client, submission.id, false, historical ? "history-worker" : "worker"), submission.received_at);
           const currentPlans = await plansFor(client, submission, historical);
           if (!historical && !currentPlans.every(verified)) return { value: undefined, exportChanged: false };
           const plans = currentPlans.filter(verified);

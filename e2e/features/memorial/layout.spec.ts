@@ -4,13 +4,13 @@ import { assertPage } from "../../support/assert-page";
 test("首页与匿名时间线", async ({ page, pageErrors, api }, info) => {
   await page.emulateMedia({ colorScheme: "dark" });
   expect((await page.goto("/"))?.status()).toBe(200);
-  await expect(page.getByRole("heading", { name: "布丁的前两年" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "首页", exact: true })).toHaveText("布丁");
+  await expect(page.getByRole("heading", { name: "勺子的故事" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "首页", exact: true })).toHaveText("勺子");
   await expect(page.locator('a[href="/timeline"]')).toHaveCount(0);
   await expect(page.getByRole("link", { name: "相册", exact: true })).toHaveAttribute("href", "#/album");
   await page.getByRole("link", { name: "相册", exact: true }).click();
   await expect(page).toHaveURL(/#\/album$/);
-  await expect(page.getByRole("heading", { name: "布丁的相册" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "勺子的相册" })).toBeVisible();
   await page.goto("/photos");
   await expect(page.locator('a[href="/timeline"]')).toHaveCount(0);
 
