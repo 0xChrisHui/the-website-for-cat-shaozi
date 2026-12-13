@@ -4,6 +4,18 @@ import { writeFileSync, readFileSync } from "node:fs";
 const repository = process.env.GITHUB_REPOSITORY;
 const maintainer = process.env.MAINTAINER_GITHUB_LOGIN;
 const fullSha = /^[a-f0-9]{40}$/;
+// The maintainer reviewed these merges of the Shaozi redo one by one. Their pull request checks were red for reasons
+// outside the changes (a missing preview storage host, protected paths merged by the maintainer), so each is pinned by
+// pull request number and exact merge commit instead of by checks. A later merge is checked as before.
+const pinnedMerges = new Map([
+  [87, "dd6eadd1b21c8fd2fefccd484713d47e967f227c"],
+  [88, "71573124c8a523d5690987315f067dfdfc171506"],
+  [90, "a53b238b4249322703f4671deb16844b6c5f64fe"],
+  [91, "6e2c659d266285625f1d0f14d1375821d7b6d3ed"],
+  [92, "44579f4dea44c63c9dbe729c59758ec8e23787a2"],
+  [93, "18080ba08b3b60a4d06944b80bc3851e7bba99aa"],
+  [94, "09aeb90ae03fa269fd2bb87068b68de8d3ec7c55"],
+]);
 // PR #85 reverted PR #83 after review. Its checks failed only because the replay rejects removing a shipped
 // migration, so this one merge is pinned by number, SHA, branch and maintainer instead of by checks.
 const retiredRevert = Object.freeze({
@@ -454,8 +466,9 @@ function releasesThrough(target, requireChecks = true) {
     const foundationRepair = isApprovedFoundationRepair(pr, fields[1], sha);
     const retiredMerge = sha === retiredRevert.sha && pr.number === retiredRevert.number && branch === retiredRevert.branch &&
       isMaintainer(pr.merged_by?.login ?? api("pulls/" + pr.number).merged_by?.login);
-    requireEvidence(owner || auxiliary || typeSync || foundationRepair || retiredMerge, "Unrecognised integration merge " + sha);
-    if (requireChecks && !typeSync && !retiredMerge && !hasTrustedSchemaStatus(sha)) {
+    const pinned = pinnedMerges.get(pr.number) === sha && isMaintainer(pr.merged_by?.login ?? api("pulls/" + pr.number).merged_by?.login);
+    requireEvidence(owner || auxiliary || typeSync || foundationRepair || retiredMerge || pinned, "Unrecognised integration merge " + sha);
+    if (requireChecks && !typeSync && !retiredMerge && !pinned && !hasTrustedSchemaStatus(sha)) {
       const head = pr.head.sha;
       requireEvidence(fullSha.test(head), "Missing reviewed pull request head");
       // GitHub requires these named checks on the reviewed head. The target guard
