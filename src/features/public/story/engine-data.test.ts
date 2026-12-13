@@ -1,0 +1,140 @@
+import { describe, expect, it } from "vitest";
+import { PALETTES, buildEngineData, dateRange, excerpt, frameUrl } from "./engine-data";
+import { renderEngineDocument } from "./engine-document";
+import { buildStoryData, type StoryItem } from "./model";
+
+const OPTIONS = { altFallback: "猫的照片", catNames: ["团子"] };
+let n = 0;
+const photo = (sub: string, date: string | null, over: Partial<StoryItem> = {}): StoryItem => {
+  n += 1;
+  return { itemId: `p${n}`, currentVersionId: `pv${n}`, kind: "photo", localDate: date, sortOrder: 1, submissionId: sub, publicMediaRef: `/api/media/p${n}`, ...over };
+};
+const diary = (sub: string, date: string | null, text: string, over: Partial<StoryItem> = {}): StoryItem => {
+  n += 1;
+  return { itemId: `d${n}`, currentVersionId: `dv${n}`, kind: "diary", localDate: date, sortOrder: 0, submissionId: sub, diaryText: text, ...over };
+};
+const build = (items: StoryItem[]) => buildEngineData(buildStoryData(items, OPTIONS));
+const three = () => [
+  diary("a", "2026-12-09", "团子在吃小罐头。吃得很认真。"), photo("a", "2026-12-09", { title: "吃罐头" }),
+  diary("b", "2026-12-10", "团子在床上。"), photo("b", "2026-12-10"),
+  diary("c", "2026-12-11", "房间很暖和，它睡了一个下午。"), photo("c", "2026-12-11"),
+];
+
+describe("buildEngineData", () => {
+  it("needs a chapter and a photo, otherwise the engine has nothing to show", () => {
+    expect(build([])).toBeNull();
+    expect(build([diary("a", "2026-12-09", "只有日记")])).toBeNull();
+    expect(build([photo("a", null)])).not.toBeNull();
+  });
+
+  it("makes one entry per chapter with sequential ids, and one book photo per photo", () => {
+    const data = build(three())!;
+    expect(data.entries.map((entry) => entry.id)).toEqual([0, 1, 2]);
+    expect(data.book).toHaveLength(3);
+    expect(data.entries.every((entry) => entry.visible)).toBe(true);
+  });
+
+  it("serves every photo framed for the engine", () => {
+    const data = build(three())!;
+    expect(data.book.every((entry) => /^\/api\/media\/p\d+\/frame$/.test(entry.image))).toBe(true);
+    expect(frameUrl({ src: "/api/media/x" } as never)).toBe("/api/media/x/frame");
+  });
+
+  it("keeps every per-photo table the engine reads the size it expects, for any number of chapters", () => {
+    for (const count of [1, 2, 3, 7, 25]) {
+      const items = Array.from({ length: count }, (_, index) => [diary(`s${index}`, `2026-12-${String(index + 1).padStart(2, "0")}`, `第${index}天，很安静。`), photo(`s${index}`, `2026-12-${String(index + 1).padStart(2, "0")}`)]).flat();
+      const { entries, book, story } = build(items)!;
+      expect(entries).toHaveLength(count);
+      expect(story.framing).toHaveLength(count);
+      expect(story.shots).toHaveLength(count + 1);
+      expect(story.timings).toHaveLength(count + 1);
+      expect(story.frameOrder).toHaveLength(count + 2);
+      expect(story.photoLayouts).toHaveLength(book.length);
+      for (const index of story.frameOrder) {
+        expect(index).toBeGreaterThanOrEqual(0);
+        expect(index).toBeLessThan(book.length);
+      }
+      expect(story.coverBookIndex).toBe(book.length - 1);
+    }
+  });
+
+  it("ends the last timing with the final cut and starts with the cover", () => {
+    const { story } = build(three())!;
+    expect(story.timings.at(-1)).toMatchObject({ cut: [1, 1] });
+    expect(story.timings[0]).toMatchObject({ duration: 0.86 });
+  });
+
+  it("alternates the side of the text and rotates the designer's palettes", () => {
+    const data = build(Array.from({ length: PALETTES.length + 2 }, (_, i) => [diary(`s${i}`, null, `第${i}天。`), photo(`s${i}`, null)]).flat())!;
+    expect(data.entries.slice(0, 4).map((entry) => entry.side)).toEqual(["left", "right", "left", "right"]);
+    expect(data.entries[PALETTES.length]?.paper).toBe(data.entries[0]?.paper);
+    expect(PALETTES.every((palette) => !/^[0-3]/.test(palette.paper))).toBe(true);
+  });
+
+  it("points a chapter without a photo at the cover photo, and shows no stale label", () => {
+    const { entries, story } = build([photo("a", "2026-12-09"), diary("b", "2026-12-10", "只有日记。")])!;
+    expect(entries[1]?.photo).toBe("");
+    expect(story.frameOrder[1]).toBe(story.coverBookIndex);
+    expect(entries.every((entry) => entry.age === "")).toBe(true);
+  });
+
+  it("uses the chapter's own title, then its photo title, then its date", () => {
+    const { entries } = build([
+      diary("a", "2026-12-09", "写了点东西。", { title: "日记标题" }), photo("a", "2026-12-09", { title: "照片名" }),
+      diary("b", "2026-12-10", "没有标题。"), photo("b", "2026-12-10", { title: "另一张" }),
+      photo("c", "2026-12-11"),
+    ])!;
+    expect(entries.map((entry) => entry.title)).toEqual(["日记标题", "另一张", "2026年12月11日"]);
+  });
+
+  it("never carries the demo cat", () => {
+    expect(JSON.stringify(build(three()))).not.toMatch(/布丁|buding/i);
+  });
+});
+
+describe("dateRange", () => {
+  const data = (dates: (string | null)[]) => buildStoryData(dates.map((date, i) => photo(`s${i}`, date)), OPTIONS);
+  it("spans the first and last dated chapter, collapses a single day, and is empty without dates", () => {
+    expect(dateRange(data(["2026-12-11", "2026-12-09", "2026-12-10"]))).toBe("2026.12.09 至 2026.12.11");
+    expect(dateRange(data(["2026-12-09", "2026-12-09"]))).toBe("2026.12.09");
+    expect(dateRange(data([null]))).toBe("");
+  });
+});
+
+describe("excerpt", () => {
+  it("takes two short lines from the writing", () => {
+    const [first, second] = excerpt(["今天天气很好。团子在窗边晒太阳，一直晒到傍晚才肯下来，真是个爱晒太阳的小家伙。"]);
+    expect(first).toBeTruthy();
+    expect(first!.length).toBeLessThanOrEqual(25);
+    expect(second === undefined || second.length <= 28).toBe(true);
+  });
+  it("returns nothing for no text", () => {
+    expect(excerpt([])).toEqual([]);
+  });
+});
+
+describe("renderEngineDocument", () => {
+  const template = "<title>x</title><p><!-- STORY_RANGE --></p><link><!-- STORY_COVER_PRELOAD --><img <!-- STORY_COVER_SOURCE -->>"
+    + '<script type="application/json" id="all-photos"><!-- STORY_PHOTOS --></script>'
+    + '<script type="application/json" id="entries"><!-- STORY_ENTRIES --></script>'
+    + '<script type="application/json" id="story-data"><!-- STORY_DATA --></script><!-- STORY_COVER_POSTER -->';
+  const story = buildStoryData(three(), OPTIONS);
+  const html = renderEngineDocument(template, buildEngineData(story)!, story);
+
+  it("replaces every marker", () => {
+    expect(html).not.toMatch(/<!-- STORY_/);
+    expect(html).toContain("2026.12.09 至 2026.12.11");
+    expect(html).toContain('<link rel="preload" as="image" fetchpriority="high" href="/api/media/p');
+  });
+
+  it("keeps all three data islands valid JSON that cannot close their tag", () => {
+    const hostile = buildStoryData([diary("a", "2026-12-09", "</script><!-- & --> 内容。", { title: "</script>" }), photo("a", "2026-12-09")], OPTIONS);
+    const out = renderEngineDocument(template, buildEngineData(hostile)!, hostile);
+    const islands = [...out.matchAll(/<script type="application\/json" id="([a-z-]+)">(.*?)<\/script>/g)];
+    expect(islands.map((island) => island[1])).toEqual(["all-photos", "entries", "story-data"]);
+    for (const island of islands) {
+      expect(island[2]).not.toContain("<");
+      expect(() => JSON.parse(island[2] as string)).not.toThrow();
+    }
+  });
+});
