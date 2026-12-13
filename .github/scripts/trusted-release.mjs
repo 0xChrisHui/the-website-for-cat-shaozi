@@ -15,6 +15,8 @@ const pinnedMerges = new Map([
   [92, "44579f4dea44c63c9dbe729c59758ec8e23787a2"],
   [93, "18080ba08b3b60a4d06944b80bc3851e7bba99aa"],
   [94, "09aeb90ae03fa269fd2bb87068b68de8d3ec7c55"],
+  // Documentation only. Its preview still lacked the storage host that is now set for every preview branch.
+  [97, "e6a1c499406c673756b80f2f41474d197ca3669f"],
 ]);
 // PR #85 reverted PR #83 after review. Its checks failed only because the replay rejects removing a shipped
 // migration, so this one merge is pinned by number, SHA, branch and maintainer instead of by checks.
