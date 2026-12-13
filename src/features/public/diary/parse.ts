@@ -22,6 +22,10 @@ const FULL_CN = new RegExp(`^(?:${NUM}\\s*年\\s*)?${NUM}\\s*月\\s*${NUM}\\s*[�
 const ISO = new RegExp(`^([0-9]{4})\\s*[-/.]\\s*([0-9]{1,2})\\s*[-/.]\\s*([0-9]{1,2})(?![0-9])${TAIL}`, "u");
 const SHORT = new RegExp(`^([0-9]{1,2})\\s*[/.]\\s*([0-9]{1,2})(?![0-9])(?=[\\s:：,，、\\-—]|$)${TAIL}`, "u");
 const NOISE = /[\p{P}\p{S}\p{Z}\p{Cf}\s]/gu;
+const REPLY_PREFIX = /^\s*(?:re|fwd?|回复|答复|转发)\s*[:：]\s*/iu;
+const ADDRESS = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/u;
+/** Where a quoted reply, a forwarded message or a signature block begins. Everything from here on is not the diary. */
+const QUOTE_START = /^\s*(?:>|on\b.+\bwrote\s*[:：]?\s*$|(?:发件人|寄件者|from|sent|to|subject)\s*[:：]|-{2,}\s*(?:original message|原始邮件)|_{5,}\s*$)/iu;
 
 export function normalizeDiaryText(text: string): string {
   return text
@@ -75,8 +79,18 @@ function strip(text: string): string {
   return text.replace(NOISE, "");
 }
 
+/**
+ * Mail clients add a subject, a signature and the quoted message to what the sender wrote. None of it is the diary,
+ * and an address must never be shown. Drops the quote and everything after it, then every line holding an address.
+ */
+export function removeMailNoise(lines: readonly string[]): string[] {
+  const cut = lines.findIndex((line, index) => index > 0 && QUOTE_START.test(line));
+  const kept = cut < 0 ? [...lines] : lines.slice(0, cut);
+  return kept.filter((line) => !ADDRESS.test(line));
+}
+
 function isCatLine(line: string, catNames: readonly string[]): boolean {
-  const key = strip(line);
+  const key = strip(line.replace(REPLY_PREFIX, ""));
   return key !== "" && catNames.some((name) => strip(name) === key);
 }
 
@@ -106,7 +120,7 @@ function matchDatePrefix(line: string): { date: DiaryDate; rest: string } | null
 }
 
 export function parseDiary(raw: string, catNames: readonly string[]): ParsedDiary {
-  const lines = normalizeDiaryText(raw).split("\n");
+  const lines = removeMailNoise(normalizeDiaryText(raw).split("\n"));
   let index = 0;
   const skipBlank = () => {
     while (index < lines.length && (lines[index] ?? "").trim() === "") index += 1;
