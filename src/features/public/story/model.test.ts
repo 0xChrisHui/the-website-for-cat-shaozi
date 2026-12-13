@@ -102,3 +102,34 @@ describe("helpers", () => {
     expect(diaryParagraphs("   ")).toEqual([]);
   });
 });
+
+describe("the Story waits for its photos, the album does not", () => {
+  const a = [photo({ submissionId: "a", localDate: "2026-12-01" }), diary("第一天", { submissionId: "a", localDate: "2026-12-01" })];
+  const b = [photo({ submissionId: "b", localDate: "2026-12-02" }), diary("第二天", { submissionId: "b", localDate: "2026-12-02" })];
+  const versionOf = (items: StoryItem[]) => items.find((entry) => entry.kind === "photo")!.currentVersionId;
+
+  it("keeps a chapter out of the Story until every photo is ready, but still lists its photos in the album", () => {
+    const data = buildStoryData([...a, ...b], { ...OPTIONS, storyReady: new Set([versionOf(a)]) });
+    expect(data.chapters.map((chapter) => chapter.key)).toEqual(["a"]);
+    expect(data.album).toHaveLength(2);
+  });
+
+  it("covers with the newest photo that is in the Story", () => {
+    const data = buildStoryData([...a, ...b], { ...OPTIONS, storyReady: new Set([versionOf(a)]) });
+    expect(data.cover?.versionId).toBe(versionOf(a));
+  });
+
+  it("needs every photo of a chapter, and lets a diary-only chapter through", () => {
+    const two = [photo({ submissionId: "c" }), photo({ submissionId: "c" })];
+    const only = diary("只有日记", { submissionId: "d" });
+    const data = buildStoryData([...two, only], { ...OPTIONS, storyReady: new Set([two[0]!.currentVersionId]) });
+    expect(data.chapters.map((chapter) => chapter.key)).toEqual(["d"]);
+  });
+
+  it("shows everything when no readiness is given, and nothing in the Story when none is ready", () => {
+    expect(buildStoryData([...a, ...b], OPTIONS).chapters).toHaveLength(2);
+    const none = buildStoryData([...a, ...b], { ...OPTIONS, storyReady: new Set() });
+    expect(none.chapters).toHaveLength(0);
+    expect(none.album).toHaveLength(2);
+  });
+});

@@ -59,10 +59,18 @@ if [[ ! -f "$destination/.release-complete" ]]; then
   touch "$temporary/.release-complete"
   mv -T -- "$temporary" "$destination"
 fi
+# The Story effect worker runs from the same release. Restart it too, but only if it is running.
+story_unit="memorial-story@$target.service"
+story_running=false
+if systemctl is-active --quiet "$story_unit"; then story_running=true; fi
 # systemd sends SIGTERM; the worker stops claiming while the current task reaches a durable boundary.
 if ! timeout 90 sudo -n systemctl stop "$unit"; then
   echo "工作器未在等待窗口内停止，保留当前版本：$sha" >&2
   exit 1
+fi
+if [[ "$story_running" == true ]]; then
+  # An unfinished effect resumes from its saved stage, so a slow stop is not fatal.
+  timeout 90 sudo -n systemctl stop "$story_unit" || echo "动效工作器未在窗口内停止，稍后由其租约自行恢复。" >&2
 fi
 link=$(mktemp -u "$root/.current.XXXXXX")
 ln -s -- "$destination" "$link"
@@ -76,5 +84,8 @@ if ! timeout 30 sudo -n systemctl start "$unit" || ! systemctl is-active --quiet
   fi
   echo "工作器启动失败：$sha" >&2
   exit 1
+fi
+if [[ "$story_running" == true ]]; then
+  timeout 30 sudo -n systemctl start "$story_unit" || echo "动效工作器未能启动：$sha" >&2
 fi
 printf 'worker %s %s\n' "$target" "$sha"
