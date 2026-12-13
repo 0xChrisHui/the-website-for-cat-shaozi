@@ -1008,7 +1008,7 @@ html[data-album-entry] body, html[data-view="feed"] body, html[data-view="photo"
 
     function setReading(index) {
       diaryIndex = index;
-      document.dispatchEvent(new Event('buding-page'));
+      document.dispatchEvent(new Event('shaozi-page'));
       const entry = entries[index];
       diaryDialog.style.setProperty('--reading-paper','#'+entry.paper);
       diaryDialog.style.setProperty('--reading-ink','#'+entry.ink);
@@ -1060,7 +1060,7 @@ html[data-album-entry] body, html[data-view="feed"] body, html[data-view="photo"
 
     function setScene(index) {
       current = index;
-      document.dispatchEvent(new Event('buding-page'));
+      document.dispatchEvent(new Event('shaozi-page'));
       const entry = scenes[index];
       stage.toggleAttribute('data-cover', index === 0);
       stage.dataset.side = entry.side;
@@ -1904,7 +1904,7 @@ html[data-album-entry] body, html[data-view="feed"] body, html[data-view="photo"
 
     const Audio = window.AudioContext || window.webkitAudioContext;
     const soundControls = [...document.querySelectorAll('[data-ambient]')];
-    const muteKey = 'buding.ambient.muted';
+    const muteKey = 'shaozi.ambient.muted';
     let audio, levels, lastMix = [];
     let soundWanted = false, soundRequest = 0, muted = false;
     try { muted = localStorage.getItem(muteKey) === '1'; } catch {}
@@ -2062,7 +2062,7 @@ html[data-album-entry] body, html[data-view="feed"] body, html[data-view="photo"
       return book[i].image;
     }
     function routeState() {
-      try { return history.state?.budingAlbum || {}; } catch { return {}; }
+      try { return history.state?.shaoziAlbum || {}; } catch { return {}; }
     }
     function recordPlace() {
       if (!route) return {};
@@ -2081,7 +2081,7 @@ html[data-album-entry] body, html[data-view="feed"] body, html[data-view="photo"
     function savePlace() {
       if (!route) return;
       const place = recordPlace();
-      try { history.replaceState({...history.state,budingAlbum:{parent:routeState().parent,...place}},''); } catch {}
+      try { history.replaceState({...history.state,shaoziAlbum:{parent:routeState().parent,...place}},''); } catch {}
     }
     function measureFeedStart() {
       feedStart = feedPage.getBoundingClientRect().top + window.scrollY;
@@ -2205,7 +2205,7 @@ html[data-album-entry] body, html[data-view="feed"] body, html[data-view="photo"
         link.setAttribute('aria-disabled',String(index===undefined));
         link.setAttribute('aria-label',index===undefined?label:label+'，'+book[index].title);
       }
-      document.dispatchEvent(new Event('buding-page'));
+      document.dispatchEvent(new Event('shaozi-page'));
     }
     function markLocation(next) {
       route = next;
@@ -2216,7 +2216,7 @@ html[data-album-entry] body, html[data-view="feed"] body, html[data-view="photo"
       if (currentView !== 'story' || !route || route.view === view) return;
       markLocation({view,...feedSelection});
       const place = recordPlace();
-      try { history.replaceState({...history.state,budingAlbum:place},'',addressFor(route)); } catch {}
+      try { history.replaceState({...history.state,shaoziAlbum:place},'',addressFor(route)); } catch {}
       refreshSound();
     }
     function followScroll() {
@@ -2272,12 +2272,12 @@ html[data-album-entry] body, html[data-view="feed"] body, html[data-view="photo"
       }
       focusTarget?.focus({preventScroll:true});
       refreshSound();
-      document.dispatchEvent(new Event('buding-view'));
+      document.dispatchEvent(new Event('shaozi-view'));
     }
     function navigate(next,{replace=false,parent=null,place={}}={}) {
       const url = addressFor(next);
       savePlace();
-      const state = {budingAlbum:{...place,parent}};
+      const state = {shaoziAlbum:{...place,parent}};
       try {
         history[replace?'replaceState':'pushState'](state,'',url);
       } catch {
@@ -2439,7 +2439,7 @@ html[data-album-entry] body, html[data-view="feed"] body, html[data-view="photo"
     document.querySelectorAll('dialog').forEach(dialog => dialog.addEventListener('close',() => { halt(); document.body.append(fx); }));
 
 const sharedRoom = Boolean(roomBase);
-const notePrefix = sharedRoom ? 'buding.client.pending.'+roomBase+'.' : 'buding.client.note.';
+const notePrefix = sharedRoom ? 'shaozi.client.pending.'+roomBase+'.' : 'shaozi.client.note.';
 const notes = new Map();
 const pendingNotes = new Map();
 const sending = new Set();
@@ -2669,7 +2669,7 @@ for(const host of layers.keys()) {
     showEditor(host,.5,.5);
   });
 }
-document.addEventListener('buding-page',()=>{
+document.addEventListener('shaozi-page',()=>{
   stage.dataset.notePage=current?'scene-'+current:'cover';
   album.querySelector('.album-sheet').dataset.notePage='photo-'+photoNumber;
   diaryDialog.querySelector('.dialog-inner').dataset.notePage='diary-'+diaryIndex;
@@ -3270,8 +3270,8 @@ function syncSurface(){
  else if(currentView==='story'&&inlineN>=0&&!reducedTouch.matches&&!document.querySelector('dialog[open]')&&scrollY<movieEnd){inlineBox.hidden=false;mount(inlineBox,inlineN)}
  else{inlineBox.hidden=true;if(sheet===inlineBox||raf||held!==null)clear()}
 }
-document.addEventListener('buding-page',()=>{if(currentView==='photo')mount(albumSheet,photoNumber)});
-document.addEventListener('buding-view',syncSurface);
+document.addEventListener('shaozi-page',()=>{if(currentView==='photo')mount(albumSheet,photoNumber)});
+document.addEventListener('shaozi-view',syncSurface);
 
 // Keep the current target through small wheel reversals while the two photographs overlap.
 const anchorCandidates=new WeakMap();
