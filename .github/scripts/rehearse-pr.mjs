@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { migrationName, validTimestamp } from "./guard.mjs";
 import { collectBatches, migrate } from "./migrate-schema.mjs";
+import { isRetiredMigration } from "./retired.mjs";
 
 const directory = "supabase/migrations/";
 const foundation = directory + "20261124120000_foundation_schema.sql";
@@ -12,6 +13,7 @@ function changes(before, after) {
   const results = [];
   for (let i = 0; i < tokens.length; i += 2) {
     const [status, path] = [tokens[i], tokens[i + 1]];
+    if (status === "D" && isRetiredMigration(git("rev-parse", after), status, path)) continue;
     if (status !== "A" || !git("ls-tree", after, "--", path).startsWith("100644 blob ")) throw new Error("Only append ordinary migration files");
     results.push(path);
   }

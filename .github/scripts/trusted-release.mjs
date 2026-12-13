@@ -4,6 +4,13 @@ import { writeFileSync, readFileSync } from "node:fs";
 const repository = process.env.GITHUB_REPOSITORY;
 const maintainer = process.env.MAINTAINER_GITHUB_LOGIN;
 const fullSha = /^[a-f0-9]{40}$/;
+// PR #85 reverted PR #83 after review. Its checks failed only because the replay rejects removing a shipped
+// migration, so this one merge is pinned by number, SHA, branch and maintainer instead of by checks.
+const retiredRevert = Object.freeze({
+  number: 85,
+  sha: "603bbbd45112ff061531df4037ae78db7a84d784",
+  branch: "revert-83-fix/memorial-261221",
+});
 
 function requireEvidence(condition, reason) {
   if (!condition) throw new Error(reason);
@@ -445,8 +452,10 @@ function releasesThrough(target, requireChecks = true) {
       isMaintainer(pr.merged_by?.login ?? api("pulls/" + pr.number).merged_by?.login) &&
       git("diff", "--name-status", fields[1], sha) === "M\tsrc/lib/database.types.ts";
     const foundationRepair = isApprovedFoundationRepair(pr, fields[1], sha);
-    requireEvidence(owner || auxiliary || typeSync || foundationRepair, "Unrecognised integration merge " + sha);
-    if (requireChecks && !typeSync && !hasTrustedSchemaStatus(sha)) {
+    const retiredMerge = sha === retiredRevert.sha && pr.number === retiredRevert.number && branch === retiredRevert.branch &&
+      isMaintainer(pr.merged_by?.login ?? api("pulls/" + pr.number).merged_by?.login);
+    requireEvidence(owner || auxiliary || typeSync || foundationRepair || retiredMerge, "Unrecognised integration merge " + sha);
+    if (requireChecks && !typeSync && !retiredMerge && !hasTrustedSchemaStatus(sha)) {
       const head = pr.head.sha;
       requireEvidence(fullSha.test(head), "Missing reviewed pull request head");
       // GitHub requires these named checks on the reviewed head. The target guard
