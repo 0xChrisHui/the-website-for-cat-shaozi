@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { migrationName, validTimestamp } from "./guard.mjs";
+import { isRetiredMigration } from "./retired.mjs";
 import { schemaTypes } from "./schema-types.mjs";
 
 const foundation = "20261124120000_foundation_schema.sql";
@@ -54,7 +55,7 @@ export function collectBatches(releases) {
           else entries.at(-1).push(token);
           return entries;
         }, []);
-    const files = paths.map(([status, path]) => {
+    const files = paths.filter(([status, path]) => !isRetiredMigration(sha, status, path)).map(([status, path]) => {
       const name = path.slice(prefix.length);
       const match = migrationName.exec(name);
       const mode = git("ls-tree", sha, "--", path);
