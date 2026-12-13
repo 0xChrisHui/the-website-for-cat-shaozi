@@ -72,6 +72,37 @@ describe("parseDiary", () => {
   });
 });
 
+describe("text that arrived inside an e-mail", () => {
+  it("treats a reply subject as the cat line and drops the signature with an address", () => {
+    const parsed = parseDiary("Re: 团子\n今天在窗边晒太阳\n\n小明 <xiaoming@example.com>", CATS);
+    expect(parsed.catLine).toBe("Re: 团子");
+    expect(parsed.body).toBe("今天在窗边晒太阳");
+  });
+
+  it.each(["回复：团子", "RE: 团子", "Fwd: 团子", "转发: 团子", "re:团子"])("reads %s as the cat line", (subject) => {
+    expect(parseDiary(`${subject}\n12月10日 在窗边`, CATS)).toMatchObject({ catLine: subject, date: { month: 12, day: 10 }, body: "在窗边" });
+  });
+
+  it("drops every line that holds an address, wherever it is", () => {
+    expect(parseDiary("团子\n写信给 a.b+c@mail.example.org 吧\n真正的日记", CATS).body).toBe("真正的日记");
+  });
+
+  it("cuts a quoted reply and everything after it", () => {
+    for (const marker of ["On Tue, Dec 9, 2026 at 5:08 AM 小明 wrote:", "发件人: 小明", "From: 小明", "> 之前的内容", "-----Original Message-----"]) {
+      expect(parseDiary(`团子\n今天很安静\n${marker}\n引用的内容`, CATS).body).toBe("今天很安静");
+    }
+  });
+
+  it("never lets an address reach the body, the title or the tags", () => {
+    const parsed = parseDiary("Re: 团子\n今天很安静\n\n小明 <xiaoming@example.com>", CATS);
+    expect(parsed.body).not.toMatch(/@|example|xiaoming/);
+  });
+
+  it("leaves ordinary text alone, including an at sign that is not an address", () => {
+    expect(parseDiary("团子\n@团子 今天很乖，在 3 点睡着了", CATS).body).toBe("@团子 今天很乖，在 3 点睡着了");
+  });
+});
+
 describe("number and calendar helpers", () => {
   it("reads Chinese numbers", () => {
     expect(chineseNumber("十")).toBe(10);

@@ -118,6 +118,18 @@ export function readMotionConfig(value: unknown): MotionConfig | null {
   return parsed.success ? parsed.data : null;
 }
 
+/** Parameters that are not a single number, so the numeric range table cannot describe them. Every required key must appear. */
+export const STRUCTURED_PARAMS: Record<EffectId, readonly { name: string; shape: string; meaning: string }[]> = {
+  fur_stroke: [
+    { name: "grain", shape: "[dx, dy], each -1..1", meaning: "the direction the fur lies along, in the photo; the stroke follows it" },
+  ],
+  glass_bead_drag: [
+    { name: "beads", shape: "1..6 items of { center: [x, y] in 0..1, radii_px: [rx, ry] }", meaning: "the droplets that can be dragged; the first must lie inside the region" },
+    { name: "sweep_px", shape: "[dx, dy] in photo pixels", meaning: "how far and which way a drag moves the main droplet" },
+  ],
+  fabric_pull: [],
+};
+
 const GESTURES: Record<EffectId, string> = {
   fur_stroke: "short_drag",
   glass_bead_drag: "press_drag",
@@ -134,7 +146,11 @@ export function motionCapabilities() {
     effects: EFFECTS.map((effect) => ({
       effect_id: effect,
       gesture: GESTURES[effect],
-      params: Object.entries(PARAM_RANGES[effect]).map(([name, range]) => ({ name, ...range })),
+      params: [
+        ...Object.entries(PARAM_RANGES[effect]).filter(([name]) => !STRUCTURED_PARAMS[effect].some((param) => param.name === name))
+          .map(([name, range]) => ({ name, ...range })),
+        ...STRUCTURED_PARAMS[effect].map(({ name, shape, meaning }) => ({ name, shape, meaning })),
+      ],
     })),
     assets: "none: every effect is computed from the original photo in the page",
   };

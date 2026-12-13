@@ -11,6 +11,8 @@ type DbRow = {
   version_id: string; item_id: string; stage: Stage; candidate: number; evidence_rounds: number; attempts: number;
   plan: unknown; config: unknown; history: unknown; evidence: unknown; lease: string;
 };
+/** A missing value is SQL null. The JSON text "null" would be stored as a JSON value and break the column checks. */
+const json = (value: unknown): string | null => (value === null || value === undefined ? null : JSON.stringify(value));
 const historySchema = z.array(z.object({ candidate: z.number(), effect: z.string().nullable(), idea: z.string().nullable(), reason: z.string() })).catch([]);
 const COLUMNS = `version_id, item_id, stage, candidate, evidence_rounds, attempts, plan, config, history, evidence, lease_until::text as lease`;
 
@@ -96,7 +98,7 @@ export function rowStore(db: PoolClient, initialLease: string): Store {
         returning ${COLUMNS}
       `, [
         row.versionId, lease, next.stage, next.candidate, next.evidenceRounds, next.attempts,
-        JSON.stringify(next.plan), JSON.stringify(next.config), JSON.stringify(next.history), JSON.stringify(next.evidence ?? null),
+        json(next.plan), json(next.config), json(next.history ?? []), json(next.evidence),
         patch.nextAttemptAt ? patch.nextAttemptAt.toISOString() : null, patch.errorCode ?? null,
       ]);
       const [saved] = rows;
@@ -122,7 +124,7 @@ export function rowStore(db: PoolClient, initialLease: string): Store {
           set stage = 'published', outcome = $3, outcome_reason = $4, config = $5::jsonb, history = $6::jsonb,
               plan = null, evidence = null, error_code = null, published_at = now(), lease_until = null, updated_at = now()
           where version_id = $1 and lease_until = $2::timestamptz
-        `, [row.versionId, lease, result.outcome, result.reason, JSON.stringify(result.outcome === "motion" ? result.config : null), JSON.stringify(row.history)]);
+        `, [row.versionId, lease, result.outcome, result.reason, json(result.outcome === "motion" ? result.config : null), json(row.history)]);
         await db.query(done.rowCount ? "commit" : "rollback");
         return done.rowCount ? "published" : "lost";
       } catch (error) {

@@ -6,7 +6,8 @@ export type Keyword = Readonly<{ word: string; start: number; end: number; score
 
 const wordSegmenter = new Intl.Segmenter("zh-Hans", { granularity: "word" });
 const LOCATIVE_END = /[上里下边旁前后]$/u;
-const SENTENCE_SPLIT = /[。！？!?\n]/u;
+/** A full stop, or a space: writers who skip punctuation still pause where they type a space. */
+const SENTENCE_SPLIT = /[。！？!?\s]/u;
 const EDGE_NOISE_START = /^[\p{P}\p{S}\p{Z}\p{Cf}\s]+/u;
 const EDGE_NOISE_END = /[\p{P}\p{S}\p{Z}\p{Cf}\s]+$/u;
 
