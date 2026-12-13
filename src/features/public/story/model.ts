@@ -1,5 +1,6 @@
 import { CAT_NAMES } from "@/features/public/site-identity";
 import { parseDiary } from "@/features/public/diary/parse";
+import type { MotionConfig } from "./motion-config";
 
 /** The part of a published item the Story needs. Structural, so tests and the database read share it. */
 export type StoryItem = Readonly<{
@@ -23,6 +24,8 @@ export type StoryPhoto = Readonly<{
   title: string | null;
   date: string | null;
   dateLabel: string | null;
+  /** Present only when the interaction was made and accepted for this exact photo version. */
+  motion: MotionConfig | null;
 }>;
 
 export type StoryChapter = Readonly<{
@@ -55,7 +58,7 @@ export function diaryParagraphs(text: string | undefined, catNames: readonly str
   return parseDiary(text, catNames).body.split(/\n\s*\n/).map((part) => part.trim()).filter(Boolean);
 }
 
-function photoOf(item: StoryItem, fallbackAlt: string): StoryPhoto | null {
+function photoOf(item: StoryItem, fallbackAlt: string, motion: MotionConfig | null): StoryPhoto | null {
   if (item.kind !== "photo" || !item.publicMediaRef) return null;
   const title = item.title?.trim() || null;
   return {
@@ -65,6 +68,7 @@ function photoOf(item: StoryItem, fallbackAlt: string): StoryPhoto | null {
     title,
     date: item.localDate,
     dateLabel: dateLabel(item.localDate),
+    motion,
   };
 }
 
@@ -82,7 +86,10 @@ function byChapterOrder(a: { date: string | null; received: string }, b: { date:
  * Builds the Story from published items. One submission is one chapter, so two submissions of the same day
  * never share photos. A chapter needs a diary or a photo to exist. Pure and deterministic.
  */
-export function buildStoryData(items: readonly StoryItem[], options: { altFallback: string; catNames?: readonly string[] }): StoryData {
+export function buildStoryData(
+  items: readonly StoryItem[],
+  options: { altFallback: string; catNames?: readonly string[]; motion?: ReadonlyMap<string, MotionConfig> },
+): StoryData {
   const groups = new Map<string, StoryItem[]>();
   for (const item of items) {
     const key = item.submissionId ?? item.itemId;
@@ -92,7 +99,7 @@ export function buildStoryData(items: readonly StoryItem[], options: { altFallba
   const built = [...groups.entries()].flatMap(([key, group]) => {
     const ordered = [...group].sort((a, b) => a.sortOrder - b.sortOrder);
     const diaries = ordered.filter((item) => item.kind === "diary");
-    const photos = ordered.flatMap((item) => photoOf(item, options.altFallback) ?? []);
+    const photos = ordered.flatMap((item) => photoOf(item, options.altFallback, options.motion?.get(item.currentVersionId) ?? null) ?? []);
     const paragraphs = diaries.flatMap((item) => diaryParagraphs(item.diaryText, options.catNames));
     if (!paragraphs.length && !photos.length) return [];
     const date = diaries.find((item) => item.localDate)?.localDate ?? ordered.find((item) => item.localDate)?.localDate ?? null;

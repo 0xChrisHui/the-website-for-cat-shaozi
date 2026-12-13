@@ -1,4 +1,5 @@
 import { SITE_IDENTITY } from "@/features/public/site-identity";
+import { motionEngineCss, motionEngineScript } from "./motion-engine";
 import type { StoryChapter, StoryData, StoryPhoto } from "./model";
 
 const escapes: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
@@ -77,6 +78,11 @@ const script = `
 
 function photoFigure(photo: StoryPhoto, eager: boolean) {
   const caption = photo.title ? `<figcaption>${esc(photo.title)}</figcaption>` : "";
+  if (photo.motion) {
+    const image = `<img src="${esc(photo.src)}" alt="${esc(photo.alt)}" ${eager ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async">`;
+    const hotspot = `<button class="hotspot" type="button" aria-label="${esc(photo.motion.hint)}"><span class="hint" aria-hidden="true">${esc(photo.motion.hint)}</span></button>`;
+    return `<figure class="motion" data-motion="${esc(JSON.stringify(photo.motion))}"><div class="stage">${image}<canvas aria-hidden="true"></canvas>${hotspot}</div>${caption}</figure>`;
+  }
   return `<figure><img src="${esc(photo.src)}" alt="${esc(photo.alt)}" ${eager ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async">${caption}</figure>`;
 }
 
@@ -116,7 +122,7 @@ export function renderStoryDocument(data: StoryData): string {
 <meta name="color-scheme" content="light dark">
 <title>${esc(storyTitle)}</title>
 ${preload}
-<style>${css}</style>
+<style>${css}${motionEngineCss}</style>
 <script>document.documentElement.dataset.view=location.hash==='#/album'?'album':'story';</script>
 </head>
 <body>
@@ -144,6 +150,7 @@ ${albumBody}
 <script type="application/json" id="album-data">${scriptJson(data.album)}</script>
 <script type="application/json" id="page-titles">${scriptJson({ story: storyTitle, album: albumTitle })}</script>
 <script>${script}</script>
+<script>${motionEngineScript}</script>
 </body>
 </html>`;
 }

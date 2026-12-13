@@ -102,6 +102,7 @@ describe("safety", () => {
     const html = render([photo({ submissionId: "a", title: "</script><!--" })]);
     const islands = html.split('<script type="application/json"').slice(1).map((part) => part.split("</script>")[0] ?? "");
     for (const island of islands) expect(island).not.toContain("<");
-    expect(html.match(/<\/script>/g)).toHaveLength(4);
+    // head switch, two data islands, page script, motion engine.
+    expect(html.match(/<\/script>/g)).toHaveLength(5);
   });
 });
