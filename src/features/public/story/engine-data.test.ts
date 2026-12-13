@@ -138,3 +138,18 @@ describe("renderEngineDocument", () => {
     }
   });
 });
+
+describe("the engine template", () => {
+  it("carries no trace of the demo cat, in text or in identifiers", async () => {
+    const { engineTemplate } = await import("./engine-document");
+    expect(await engineTemplate()).not.toMatch(/布丁|buding/i);
+  });
+
+  it("keeps a marker for every part of the content, each exactly once", async () => {
+    const { engineTemplate } = await import("./engine-document");
+    const template = await engineTemplate();
+    for (const marker of ["ENTRIES", "PHOTOS", "DATA", "RANGE", "COVER_PRELOAD", "COVER_SOURCE", "COVER_POSTER"]) {
+      expect(template.split(`<!-- STORY_${marker} -->`)).toHaveLength(2);
+    }
+  });
+});
