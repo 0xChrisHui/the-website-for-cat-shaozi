@@ -97,3 +97,19 @@ describe("capabilities", () => {
     expect(capabilities.assets).toMatch(/none/);
   });
 });
+
+describe("capabilities describe every parameter a configuration needs", () => {
+  const samples = { fur_stroke: fur, glass_bead_drag: glass, fabric_pull: fabric } as const;
+  const common = new Set(["version", "effect", "region", "anchor", "hint"]);
+
+  it.each(EFFECTS)("%s: a model told only the capabilities can fill in every required key", (effect) => {
+    const listed = new Set(motionCapabilities().effects.find((entry) => entry.effect_id === effect)!.params.map((param) => param.name));
+    const required = Object.keys(samples[effect]).filter((key) => !common.has(key));
+    expect(required.filter((key) => !listed.has(key))).toEqual([]);
+  });
+
+  it("gives the structured parameters a shape and a meaning", () => {
+    const params = motionCapabilities().effects.find((entry) => entry.effect_id === "fur_stroke")!.params;
+    expect(params.find((param) => param.name === "grain")).toMatchObject({ shape: expect.stringContaining("dx") });
+  });
+});

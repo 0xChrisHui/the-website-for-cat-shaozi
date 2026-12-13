@@ -26,6 +26,13 @@ describe("planSchema", () => {
     expect(planSchema.safeParse({ ...plan, observation: "x".repeat(900) }).success).toBe(false);
   });
 
+  it("accepts a sentence or a list for the notes a model writes for people", () => {
+    const sentence = planSchema.parse({ ...plan, selected: { ...selected, protect: "固定眼、鼻、嘴和脸部轮廓。" + "x".repeat(300) } });
+    expect(Array.isArray(sentence.selected?.protect)).toBe(true);
+    expect(sentence.selected?.protect).toHaveLength(1);
+    expect(planSchema.parse({ ...plan, selected: { ...selected, protect: ["脸", "爪"] } }).selected?.protect).toEqual(["脸", "爪"]);
+  });
+
   it("drops fields it does not know instead of trusting them", () => {
     const parsed = planSchema.parse({ ...plan, surprise: "<script>", selected: { ...selected, assets: ["x.webp"] } });
     expect(JSON.stringify(parsed)).not.toContain("surprise");

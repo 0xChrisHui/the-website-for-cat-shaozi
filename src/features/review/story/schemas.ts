@@ -6,37 +6,39 @@ import { MOTION_VERSION, readMotionConfig, type MotionConfig } from "@/features/
  * The only thing that ever reaches the page is a MotionConfig that passes its own strict validation.
  */
 const text = (max: number) => z.string().max(max);
+/** Free text the model writes for people. Often a sentence, sometimes a list. Either is kept as a list. */
+const notes = z.union([z.array(z.string().max(800)).max(12), z.string().max(1600)]).transform((value) => (typeof value === "string" ? [value] : value));
 const polygon = z.array(z.tuple([z.number(), z.number()])).min(3).max(64);
 
 const candidate = z.object({
   target: z.enum(["cat", "environment"]),
-  idea: text(160),
+  idea: text(600),
   verdict: z.enum(["chosen", "fallback", "rejected"]),
-  why: text(400),
+  why: text(1200),
 });
 
 const selected = z.object({
   target: z.enum(["cat", "environment"]),
   effect_id: z.string().min(1).max(40),
   region: polygon,
-  protect: z.array(text(160)).max(8).default([]),
-  gesture: text(40).optional(),
-  on_start: text(240).optional(),
-  on_move: text(240).optional(),
-  on_end: text(240).optional(),
+  protect: notes.default([]),
+  gesture: text(400).optional(),
+  on_start: text(800).optional(),
+  on_move: text(800).optional(),
+  on_end: text(800).optional(),
   params: z.record(z.string(), z.unknown()).default({}),
-  hotspot: z.object({ style_id: z.literal("ring-dot-v1"), anchor: z.tuple([z.number(), z.number()]), hint: text(40) }),
-  reduced_motion: text(240).optional(),
+  hotspot: z.object({ style_id: z.literal("ring-dot-v1"), anchor: z.tuple([z.number(), z.number()]), hint: text(60) }),
+  reduced_motion: text(800).optional(),
 });
 
 export const planSchema = z.object({
   photo_id: z.string().min(1).max(80),
   phase: z.literal("plan"),
   decision: z.enum(["render", "static"]),
-  observation: text(800).default(""),
+  observation: text(2000).default(""),
   candidates: z.array(candidate).max(6).default([]),
   selected: selected.nullable().default(null),
-  reason: text(600).default(""),
+  reason: text(1500).default(""),
   qa_status: z.enum(["pending", "not_applicable"]).default("pending"),
 }).refine((plan) => (plan.decision === "render") === (plan.selected !== null), "render needs selected, static must not have it");
 
