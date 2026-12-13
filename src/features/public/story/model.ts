@@ -19,6 +19,8 @@ export type StoryItem = Readonly<{
 
 export type StoryPhoto = Readonly<{
   key: string;
+  /** The approved version this picture shows. The effect and its result belong to this version. */
+  versionId: string;
   src: string;
   alt: string;
   title: string | null;
@@ -63,6 +65,7 @@ function photoOf(item: StoryItem, fallbackAlt: string, motion: MotionConfig | nu
   const title = item.title?.trim() || null;
   return {
     key: item.itemId,
+    versionId: item.currentVersionId,
     src: item.publicMediaRef,
     alt: title ?? item.caption?.trim() ?? fallbackAlt,
     title,
@@ -88,7 +91,16 @@ function byChapterOrder(a: { date: string | null; received: string }, b: { date:
  */
 export function buildStoryData(
   items: readonly StoryItem[],
-  options: { altFallback: string; catNames?: readonly string[]; motion?: ReadonlyMap<string, MotionConfig> },
+  options: {
+    altFallback: string;
+    catNames?: readonly string[];
+    motion?: ReadonlyMap<string, MotionConfig>;
+    /**
+     * Versions whose interaction is finished, as an effect or as the original. A chapter joins the Story only when
+     * every one of its photos is ready. The album never waits. Omit it and everything is ready.
+     */
+    storyReady?: ReadonlySet<string>;
+  },
 ): StoryData {
   const groups = new Map<string, StoryItem[]>();
   for (const item of items) {
@@ -117,8 +129,10 @@ export function buildStoryData(
     return [{ chapter, date, received }];
   }).sort(byChapterOrder);
 
-  const chapters = built.map(({ chapter }) => chapter);
-  const album = [...chapters].reverse().flatMap((chapter) => chapter.photos);
+  const everyChapter = built.map(({ chapter }) => chapter);
+  const album = [...everyChapter].reverse().flatMap((chapter) => chapter.photos);
+  const ready = options.storyReady;
+  const chapters = ready ? everyChapter.filter((chapter) => chapter.photos.every((photo) => ready.has(photo.versionId))) : everyChapter;
   const cover = [...chapters].reverse().flatMap((chapter) => chapter.photos)[0] ?? null;
   return { chapters, album, cover };
 }

@@ -85,10 +85,10 @@ export async function readPublishedView(itemId?: string, photos = false, itemIds
 
   const collectionFilter = itemIds ? `and i.id = any($${values.push(itemIds)}::uuid[])` : "";
 
-  const replacementProjection = itemIds ? `, exists (
+  const replacementProjection = `, exists (
       select 1 from review_photo_replacements p
       where p.item_id = i.id and p.version_id = v.id and p.state = 'approved'
-    ) as has_replacement` : "";
+    ) as has_replacement`;
   const rows = await withWebsiteDb((db) => queryRows<TimelineRow>(db, `
     select i.id as item_id, i.kind, i.position, i.exclusion, i.withdrawn_at,
            s.id as submission_id, s.received_at,

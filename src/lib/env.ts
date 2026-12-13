@@ -16,8 +16,8 @@ const siteSchema = z.object({
   MAINTAINER_UID: z.uuid().optional(),
   DATABASE_URL: optional,
   APP_ORIGIN: z.url().optional(),
-  SITE_COVER_ITEM_ID: z.uuid().optional(),
-  STORY_COVER_POSTER_WEBP: optional,
+  // Emergency switch: "1" shows every approved photo as the original and never waits for an effect.
+  STORY_FORCE_STATIC: optional,
   TEST_CALLBACK_ORIGIN: https,
   PROD_CALLBACK_ORIGIN: https,
   GROK_INTAKE_TOKEN: z.string().min(32).optional(),
@@ -40,6 +40,16 @@ const workerSchema = z.object({
   DISK_WARN_PERCENT: z.coerce.number().int().min(1).max(100).default(80),
   TURBO_WARN_CREDITS: z.coerce.number().nonnegative().optional(),
   TURBO_BALANCE_URL: https,
+});
+// The Story effect worker runs on the server next to the intake worker. These values never reach the site.
+const storyWorkerSchema = z.object({
+  STORY_CLAUDE_BIN: z.string().min(1).default("claude"),
+  STORY_CLAUDE_MODEL: z.string().min(1).default("claude-sonnet-5-5"),
+  STORY_CHROMIUM_PATH: optional,
+  STORY_DATA_DIR: z.string().startsWith("/"),
+  ANTHROPIC_BASE_URL: https,
+  ANTHROPIC_AUTH_TOKEN: optional,
+  ANTHROPIC_API_KEY: optional,
 });
 const testSandboxSchema = z.object({
   ...shared,
@@ -88,6 +98,29 @@ export function readWorkerEnv(raw: Raw = process.env) {
   if (!instance.success) throw new Error("WORKER_INSTANCE");
   if (instance.data === "test" || raw.CI === "true") assertTestEnvironment(raw);
   return { ...parse(workerSchema, raw), instance: instance.data, ci: raw.CI === "true" };
+}
+
+export function readStoryWorkerEnv(raw: Raw = process.env) {
+  const values = parse(storyWorkerSchema, raw);
+  if (!values.ANTHROPIC_AUTH_TOKEN && !values.ANTHROPIC_API_KEY && !raw.STORY_CLAUDE_LOGGED_IN) {
+    throw new Error("ANTHROPIC_AUTH_TOKEN or ANTHROPIC_API_KEY");
+  }
+  return values;
+}
+
+/** What the model command line may see. No database, storage or notification credentials ever reach it. */
+export function storyChildEnv(raw: Raw = process.env, extra: Record<string, string> = {}): Record<string, string> {
+  const allowed = ["PATH", "HOME", "LANG", "TMPDIR", "CLAUDE_CONFIG_DIR", "ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY"];
+  const out: Record<string, string> = {};
+  for (const key of allowed) {
+    const value = raw[key];
+    if (value) out[key] = value;
+  }
+  return { ...out, ...extra };
+}
+
+export function storyForcedStatic(raw: Raw = process.env) {
+  return raw.STORY_FORCE_STATIC === "1";
 }
 
 export function readTestSandboxEnv(raw: Raw = process.env) {

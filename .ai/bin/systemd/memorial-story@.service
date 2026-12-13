@@ -1,0 +1,31 @@
+[Unit]
+Description=Memorial Story effect worker (%i)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=exec
+User=agent
+Group=agent
+WorkingDirectory=/srv/memorial-worker/%i/current
+Environment=WORKER_INSTANCE=%i
+Environment=STORY_DATA_DIR=/srv/memorial-worker/%i/data/story
+# Only what the Story worker needs. It never reads the intake worker file, which holds wallet and signing settings.
+EnvironmentFile=/etc/memorial-story/%i.env
+ExecStart=/usr/bin/env node --import tsx src/features/review/story/worker-main.ts
+TimeoutStopSec=120
+KillSignal=SIGTERM
+KillMode=mixed
+Restart=on-failure
+RestartSec=20s
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/srv/memorial-worker/%i/data/story
+MemoryMax=2G
+CPUQuota=200%
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
