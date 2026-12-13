@@ -98,7 +98,7 @@ describe("rowStore.publish", () => {
     const { db, values } = fakeDb([{}, { rowCount: 1 }, { rowCount: 1 }, {}]);
     await rowStore(db, "L1").publish(row(), { outcome: "static", reason: "plan_static" });
     expect(values(2)[2]).toBe("static");
-    expect(values(2)[4]).toBe("null");
+    expect(values(2)[4]).toBeNull();
   });
 
   it("marks the row superseded when the version is no longer current", async () => {
@@ -118,5 +118,25 @@ describe("rowStore.publish", () => {
     const { db, sql } = fakeDb([{}, new Error("db down"), {}]);
     await expect(rowStore(db, "L1").publish(row(), { outcome: "static", reason: "plan_static" })).rejects.toThrow("db down");
     expect(sql().at(-1)).toBe("rollback");
+  });
+});
+
+describe("empty values", () => {
+  it("are written as SQL null, never as the JSON text null (the column checks reject it)", async () => {
+    const { db, values } = fakeDb([{ rows: [{ lease: "L2" }] }]);
+    await rowStore(db, "L1").save(row({ plan: null, config: null, evidence: null }), { stage: "planning" });
+    const [, , , , , , plan, config, history, evidence] = values(0);
+    expect(plan).toBeNull();
+    expect(config).toBeNull();
+    expect(evidence).toBeNull();
+    expect(history).toBe("[]");
+  });
+
+  it("still writes real values as JSON", async () => {
+    const { db, values } = fakeDb([{ rows: [{ lease: "L2" }] }]);
+    await rowStore(db, "L1").save(row(), { stage: "rehearsing", config, evidence: ["反向抚摸"] });
+    const [, , , , , , , savedConfig, , savedEvidence] = values(0);
+    expect(JSON.parse(String(savedConfig))).toMatchObject({ effect: "fabric_pull" });
+    expect(JSON.parse(String(savedEvidence))).toEqual(["反向抚摸"]);
   });
 });
