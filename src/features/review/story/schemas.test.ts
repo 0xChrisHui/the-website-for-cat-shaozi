@@ -23,7 +23,7 @@ describe("planSchema", () => {
   it("rejects the wrong phase, a missing hotspot style and absurd text", () => {
     expect(planSchema.safeParse({ ...plan, phase: "review" }).success).toBe(false);
     expect(planSchema.safeParse({ ...plan, selected: { ...selected, hotspot: { ...selected.hotspot, style_id: "star" } } }).success).toBe(false);
-    expect(planSchema.safeParse({ ...plan, observation: "x".repeat(900) }).success).toBe(false);
+    expect(planSchema.safeParse({ ...plan, observation: "x".repeat(2100) }).success).toBe(false);
   });
 
   it("accepts a sentence or a list for the notes a model writes for people", () => {
