@@ -96,6 +96,12 @@ describe("photo name and title", () => {
     expect([...(result.title ?? "")].length).toBeLessThanOrEqual(16);
   });
 
+  it("ends the title at a space when the writer used no full stop, instead of cutting mid-phrase", () => {
+    const result = run("团子\n12月9日 晚上团子在吃小罐头 这是一个日本的牌子，医生说对肾脏很好，所以每天都给它吃一点点，它很喜欢。");
+    expect(result.isLong).toBe(true);
+    expect(result.title).toBe("晚上团子在吃小罐头");
+  });
+
   it("keeps the photo name within its limit", () => {
     const result = run("团子在特别特别特别特别特别特别特别特别特别特别特别特别长的纸箱里睡觉");
     expect([...(result.photoName ?? "")].length).toBeLessThanOrEqual(12);
