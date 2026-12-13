@@ -106,6 +106,26 @@ export type Database = {
           "version_id"?: string;
         };
       };
+      "item_version_extractions": {
+        Row: {
+          "created_at": string;
+          "extractor_version": number;
+          "result": Json;
+          "version_id": string;
+        };
+        Insert: {
+          "created_at"?: string;
+          "extractor_version": number;
+          "result": Json;
+          "version_id": string;
+        };
+        Update: {
+          "created_at"?: string;
+          "extractor_version"?: number;
+          "result"?: Json;
+          "version_id"?: string;
+        };
+      };
       "item_versions": {
         Row: {
           "diary_text": string | null;
@@ -364,6 +384,68 @@ export type Database = {
           "sha256"?: string;
           "size_bytes"?: number;
           "used"?: boolean;
+        };
+      };
+      "story_motion": {
+        Row: {
+          "attempts": number;
+          "candidate": number;
+          "config": Json | null;
+          "error_code": string | null;
+          "evidence": Json | null;
+          "evidence_rounds": number;
+          "history": Json;
+          "item_id": string;
+          "lease_until": string | null;
+          "next_attempt_at": string;
+          "outcome": string | null;
+          "outcome_reason": string | null;
+          "plan": Json | null;
+          "prompt_version": string;
+          "published_at": string | null;
+          "stage": string;
+          "updated_at": string;
+          "version_id": string;
+        };
+        Insert: {
+          "attempts"?: number;
+          "candidate"?: number;
+          "config"?: Json | null;
+          "error_code"?: string | null;
+          "evidence"?: Json | null;
+          "evidence_rounds"?: number;
+          "history"?: Json;
+          "item_id": string;
+          "lease_until"?: string | null;
+          "next_attempt_at"?: string;
+          "outcome"?: string | null;
+          "outcome_reason"?: string | null;
+          "plan"?: Json | null;
+          "prompt_version": string;
+          "published_at"?: string | null;
+          "stage"?: string;
+          "updated_at"?: string;
+          "version_id": string;
+        };
+        Update: {
+          "attempts"?: number;
+          "candidate"?: number;
+          "config"?: Json | null;
+          "error_code"?: string | null;
+          "evidence"?: Json | null;
+          "evidence_rounds"?: number;
+          "history"?: Json;
+          "item_id"?: string;
+          "lease_until"?: string | null;
+          "next_attempt_at"?: string;
+          "outcome"?: string | null;
+          "outcome_reason"?: string | null;
+          "plan"?: Json | null;
+          "prompt_version"?: string;
+          "published_at"?: string | null;
+          "stage"?: string;
+          "updated_at"?: string;
+          "version_id"?: string;
         };
       };
       "submissions": {
