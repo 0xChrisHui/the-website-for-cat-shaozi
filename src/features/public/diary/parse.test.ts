@@ -84,7 +84,7 @@ describe("text that arrived inside an e-mail", () => {
   });
 
   it("drops every line that holds an address, wherever it is", () => {
-    expect(parseDiary("团子\n写信给 a.b+c@mail.example.org 吧\n真正的日记", CATS).body).toBe("真正的日记");
+    expect(parseDiary("团子\n写信给 a.b+c@example.org 吧\n真正的日记", CATS).body).toBe("真正的日记");
   });
 
   it("cuts a quoted reply and everything after it", () => {
