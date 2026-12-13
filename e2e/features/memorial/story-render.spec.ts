@@ -91,3 +91,9 @@ test("只有照片或只有日记也能成章", async ({ page, pageErrors }, inf
   await expect(page.getByText("今天很安静")).toBeVisible();
   await assertPage(page, pageErrors, info);
 });
+
+test("旧的故事纹理地址已经关闭", async ({ api }) => {
+  for (const path of ["/story-texture/photo-08-smooth.webp", "/story-texture/01-base.webp", "/story-texture/anything"]) {
+    expect((await api.get(path)).status()).toBe(404);
+  }
+});
