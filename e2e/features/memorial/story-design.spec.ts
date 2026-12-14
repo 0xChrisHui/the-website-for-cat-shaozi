@@ -1,0 +1,52 @@
+import { expect, test } from "../../support/fixture";
+import { assertPage } from "../../support/assert-page";
+
+// The designed scrolling story on the diagnostic page: invented chapters, public sample photos.
+const position = (page: Parameters<typeof assertPage>[0]) => page.locator(".position output").first();
+
+test("滚动故事页：封面、章节、翻页、目录和相册都在，且没有脚本错误", async ({ page, pageErrors }, info) => {
+  await page.goto("/story-preview");
+  await expect(page.getByRole("heading", { level: 1, name: "勺子的故事" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "首页", exact: true })).toHaveText("勺子");
+  await expect(page.locator(".reading-date").first()).toHaveText("2026.12.09 至 2026.12.11");
+  await expect(page.locator('a[href="/maintain"], a[href="/timeline"]')).toHaveCount(0);
+
+  await page.getByRole("button", { name: "开始翻阅" }).or(page.getByRole("link", { name: "开始翻阅" })).first().click();
+  await expect(position(page)).toContainText("1 / 3");
+  // A chapter turns with an animation. Each step waits for the marker before the next click.
+  await page.getByRole("button", { name: "下一篇" }).first().click();
+  await expect(position(page)).toContainText("2 / 3");
+  await page.getByRole("button", { name: "下一篇" }).first().click();
+  await expect(position(page)).toContainText("3 / 3");
+  await page.getByRole("button", { name: "上一篇" }).first().click();
+  await expect(position(page)).toContainText("2 / 3");
+  await assertPage(page, pageErrors, info);
+
+  await page.getByRole("link", { name: "相册" }).first().click();
+  await expect(page.getByRole("heading", { name: "勺子的相册" })).toBeVisible();
+  await expect(page.getByText("3 张照片")).toBeVisible();
+  await assertPage(page, pageErrors, info);
+  await page.getByRole("link", { name: "回到故事" }).or(page.getByRole("button", { name: "回到故事" })).first().click();
+  // Back in the story view. Where the engine puts the reader is its own business.
+  await expect(position(page)).toContainText("/ 3");
+});
+
+test("三种不同比例的照片都完整显示在引擎的取景里", async ({ page }) => {
+  await page.goto("/story-preview");
+  await expect(page.getByRole("heading", { level: 1, name: "勺子的故事" })).toBeVisible();
+  const sizes = await page.evaluate(async () => {
+    const out: number[][] = [];
+    for (const id of ["a", "b", "c"]) {
+      const image = new Image();
+      image.src = `/story-preview/photo/${id}/frame`;
+      await image.decode();
+      out.push([image.naturalWidth, image.naturalHeight]);
+    }
+    return out;
+  });
+  expect(sizes).toEqual([[760, 504], [760, 504], [760, 504]]);
+});
+
+test("演示页只给预览用，未知的样片返回 404", async ({ api }) => {
+  expect((await api.get("/story-preview/photo/zzz/frame")).status()).toBe(404);
+});
