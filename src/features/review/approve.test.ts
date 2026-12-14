@@ -442,6 +442,22 @@ describe("opt-in automatic approval", () => {
     expect(transaction).not.toHaveBeenCalled();
   });
 
+  it("also scans album-only submissions from the second sender while automatic approval is on", async () => {
+    await run(workerQueries(true, diary));
+    const scan = mocks.query.mock.calls.map(([statement]) => statement).find((statement) => statement.includes("select s.id,s.received_at"));
+    expect(scan).toContain("(s.sender_hash=$2 or s.album_only)");
+  });
+
+  it("does not scan anything when automatic approval is switched off", async () => {
+    const query = vi.fn().mockResolvedValue({ rows: [{ version: 3, value: {} }] });
+    const transaction = vi.fn();
+    await createAutoApprover(transaction as never, {
+      root: "unused", blob: { read: mocks.display, write: vi.fn() }, signal: AbortSignal.timeout(5000),
+    })({ query } as never);
+    expect(query).toHaveBeenCalledOnce();
+    expect(transaction).not.toHaveBeenCalled();
+  });
+
   it("scans older drafts after opting into historical approval, even if their title and date were edited", async () => {
     workerQueries(true, { ...diary, title: "已补标题", local_date: "2024-04-12" });
     const original = mocks.query.getMockImplementation()!;

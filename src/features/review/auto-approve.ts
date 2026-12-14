@@ -24,7 +24,7 @@ async function pendingSubmissions(db: PoolClient, setting: Setting, cursor: stri
       select status,created_at from jobs where kind='foundation.intake' and schema_version=1
         and sample_run_id is null and payload->>'submissionId'=s.id::text order by created_at,id limit 1
     ) intake on intake.status='done'
-    where s.source=$1 and s.sender_hash=$2
+    where s.source=$1 and (s.sender_hash=$2 or s.album_only)
       and ($3::timestamptz is null or (s.received_at>$3::timestamptz and intake.created_at>$3::timestamptz))
       and ($4::uuid is null or s.id>$4) and ($5::uuid is null or s.id=$5)
       and exists (
