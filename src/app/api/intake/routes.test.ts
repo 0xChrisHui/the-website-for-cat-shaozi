@@ -192,9 +192,9 @@ it("issues an album sender a grant and marks the entire submission once across r
     email: email.toUpperCase(), metadata: { eventId, position: 0, sizeBytes, mediaType, sha256 },
   }));
   expect(grant.status).toBe(200);
-  const { objectKey } = await grant.json();
+  const { objectKey, expiresAt } = await grant.json();
   expect(query).toHaveBeenCalledWith(expect.stringContaining("insert into stage0_uploads"),
-    [objectKey, eventId, hash, 0, mediaType, sizeBytes, sha256, expect.any(String)]);
+    [objectKey, eventId, hash, 0, mediaType, sizeBytes, sha256, new Date(expiresAt)]);
 
   const originalText = "一段留在后台的说明";
   const receivedAt = "2026-01-01T17:00:00Z";
