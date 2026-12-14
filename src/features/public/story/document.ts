@@ -52,6 +52,7 @@ const script = `
   var data=JSON.parse(document.getElementById('album-data').textContent);
   var titles=JSON.parse(document.getElementById('page-titles').textContent);
   var viewer=document.getElementById('viewer'), img=viewer.querySelector('img'), cap=viewer.querySelector('figcaption'), index=0;
+  var diary=viewer.querySelector('.viewer-diary'), diaryTitle=diary.querySelector('h2'), diaryText=diary.querySelector('.text');
   var links=document.querySelectorAll('.bar nav a');
   function sync(focus){
     var isAlbum=location.hash==='#/album';
@@ -62,6 +63,12 @@ const script = `
   function show(next){
     if(!data.length) return; index=(next+data.length)%data.length; var p=data[index];
     img.src=p.src; img.alt=p.alt; cap.textContent=[p.dateLabel,p.title].filter(Boolean).join(' · ');
+    var writing=p.albumDiary;
+    diary.hidden=!writing;
+    diaryTitle.textContent=writing?.title ? '日记 · '+writing.title : '日记';
+    diaryText.replaceChildren(...(writing?.paragraphs ?? []).map(function(text){
+      var paragraph=document.createElement('p'); paragraph.textContent=text; return paragraph;
+    }));
   }
   album.addEventListener('click',function(e){
     var tile=e.target.closest('.tile'); if(!tile) return; show(Number(tile.dataset.index)); viewer.showModal();
@@ -147,6 +154,7 @@ ${albumBody}
 <dialog id="viewer" aria-label="照片大图">
 <figure><img alt="" src="data:,"><figcaption></figcaption></figure>
 <div class="viewer-actions"><button type="button" data-step="-1">上一张</button><button type="button" data-step="1">下一张</button><button type="button">关闭</button></div>
+<section class="viewer-diary" hidden><h2></h2><div class="text"></div></section>
 </dialog>
 <script type="application/json" id="album-data">${scriptJson(data.album)}</script>
 <script type="application/json" id="page-titles">${scriptJson({ story: storyTitle, album: albumTitle })}</script>

@@ -51,7 +51,9 @@ export type EngineEntry = Readonly<{
   postscript: "";
 }>;
 
-export type EngineBookPhoto = Readonly<{ image: string; date: string; title: string; motion: boolean }>;
+export type EngineBookPhoto = Readonly<{
+  image: string; date: string; title: string; motion: boolean; albumDiary?: StoryPhoto["albumDiary"];
+}>;
 
 export type EngineStory = Readonly<{
   framing: readonly unknown[];
@@ -106,6 +108,7 @@ export function buildEngineData(data: StoryData): EngineData | null {
     .map((photo) => ({ photo, chapter: null }))];
   const book: EngineBookPhoto[] = photos.map(({ photo }) => ({
     image: frameUrl(photo), date: photo.date ?? "", title: photo.title ?? photo.alt, motion: Boolean(photo.motion),
+    ...(photo.albumDiary && { albumDiary: photo.albumDiary }),
   }));
   const coverBookIndex = storyPhotos.length - 1;
   const leadIndex = data.chapters.map((_, index) => storyPhotos.findIndex((entry) => entry.chapter === index));

@@ -4,7 +4,7 @@
 
 Configure `GROK_ALBUM_SENDER_SHA256` privately for the target environment. Use the SHA-256 of the original sender address after trimming and lowercasing, as with `GROK_SENDER_SHA256`. The regular sender retains its current routing if both digests match. Dot uses the existing upload and submit contracts with the original `sender` and stable event ID.
 
-The submission records its destination at intake. The added sender uses manual review. Publicly approved photos appear in the album. The workbench retains text and the original submission, and Story excludes the whole submission from chapters, cover selection and effect processing. Existing submissions default to the regular route.
+The submission records its destination at intake. The added sender uses manual review. Publicly approved photos appear in the album, and each photo detail shows the publicly approved diary from the same submission. The workbench retains the original submission. Story excludes the whole submission from chapters, cover selection and effect processing. Existing submissions default to the regular route.
 
 Maintainer review covers the shared environment and intake code, schema migration and generated types. Apply the migration in the target sandbox before deploying the web and Story worker builds. Enable the added sender after both are on the reviewed build. To pause the new intake, remove the album sender digest. Stored submissions keep their recorded routing.
 

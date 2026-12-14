@@ -74,7 +74,7 @@ export async function readPublishedView(
   itemId?: string,
   photos = false,
   itemIds?: readonly string[],
-  audience?: "story" | "album-only",
+  audience?: "story" | "album-only" | { albumDiariesFor: readonly string[] },
 ) {
   const env = readSiteEnv();
   if (env.ci || !env.environment || !env.DATABASE_URL ||
@@ -82,10 +82,13 @@ export async function readPublishedView(
 
   const ticket = await readPublicSample();
   const source = ticket ? sampleSource : stage0IntakeSource;
-  const values: unknown[] = [source, itemId ? 1 : timelineLimit];
+  const albumDiaries = typeof audience === "object" ? audience.albumDiariesFor : undefined;
+  // The diary query is bounded by the submissions from the selected album photos.
+  const values: unknown[] = [source, albumDiaries ? null : itemId ? 1 : timelineLimit];
   const eventFilter = ticket ? `and s.event_id = $${values.push(sampleEvent(ticket.runId))}` : "";
-  const kindFilter = photos ? "and i.kind = 'photo'" : "and (not s.album_only or i.kind = 'photo')";
-  const audienceFilter = audience === "story" ? "and not s.album_only" : audience === "album-only" ? "and s.album_only" : "";
+  const kindFilter = albumDiaries ? "and i.kind = 'diary'" : photos ? "and i.kind = 'photo'" : "and (not s.album_only or i.kind = 'photo')";
+  const audienceFilter = audience === "story" ? "and not s.album_only" : audience ? "and s.album_only" : "";
+  const submissionFilter = albumDiaries ? `and s.id = any($${values.push(albumDiaries)}::uuid[])` : "";
   const order = photos ? "a.approved_at desc, i.id desc" : "v.local_date desc nulls last, i.position asc, s.received_at asc, i.id asc";
   const itemFilter = itemId ? `and i.id = $${values.push(itemId)}` : "";
 
@@ -115,7 +118,7 @@ export async function readPublishedView(
     join approvals a on a.item_id = i.id and a.version_id = v.id
     join item_usage_rights r on r.item_id = i.id
     left join item_version_display d on d.version_id = v.id
-    where s.source = $1 ${eventFilter} ${itemFilter} ${kindFilter} ${collectionFilter} ${audienceFilter}
+    where s.source = $1 ${eventFilter} ${itemFilter} ${kindFilter} ${collectionFilter} ${audienceFilter} ${submissionFilter}
       and (i.kind = 'diary' or d.processed_media_ref = case
         when s.source = 'memorial-review-sample' then 'memorial-sample/approved-photo'
         else 'memorial/display/' || i.id || '/' || v.id end)
@@ -130,4 +133,9 @@ export async function readPublishedView(
 
 export async function readPublishedTimeline(): Promise<PublicItem[]> {
   return (await readPublishedView(undefined, false, undefined, "story")).items;
+}
+
+export async function readAlbumDiaries(submissionIds: readonly string[]): Promise<PublicItem[]> {
+  if (!submissionIds.length) return [];
+  return (await readPublishedView(undefined, false, undefined, { albumDiariesFor: submissionIds })).items;
 }

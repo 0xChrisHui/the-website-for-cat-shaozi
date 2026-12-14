@@ -2188,10 +2188,11 @@ html[data-album-entry] body, html[data-view="feed"] body, html[data-view="photo"
       const time = album.querySelector('time');
       time.dateTime = photo.date; time.textContent = photo.date.replaceAll('-','.');
       album.querySelector('.detail-age').textContent = layout.age || diary?.age || '';
-      const paragraphs = diary?.paragraphs ?? [];
+      const writing = diary ?? photo.albumDiary;
+      const paragraphs = writing?.paragraphs ?? [];
       const hasDiary = paragraphs.length > 0;
       album.querySelector('.detail-diary').hidden = !hasDiary;
-      album.querySelector('.detail-diary h2').textContent = hasDiary ? '日记 · ' + diary.title : '';
+      album.querySelector('.detail-diary h2').textContent = hasDiary ? (writing.title ? '日记 · ' + writing.title : '日记') : '';
       album.querySelector('.detail-prose').replaceChildren(...paragraphs.map(paragraph));
       const back = album.querySelector('[data-return-feed]');
       back.href = addressFor({...next,view:'feed'});

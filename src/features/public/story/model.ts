@@ -29,6 +29,7 @@ export type StoryPhoto = Readonly<{
   dateLabel: string | null;
   /** Present only when the interaction was made and accepted for this exact photo version. */
   motion: MotionConfig | null;
+  albumDiary?: Readonly<{ title: string | null; paragraphs: readonly string[] }>;
 }>;
 
 export type StoryChapter = Readonly<{
@@ -112,7 +113,7 @@ export function buildStoryData(
   const built = [...groups.entries()].flatMap(([key, group]) => {
     const albumOnly = group.some((item) => item.albumOnly);
     const ordered = [...group].sort((a, b) => a.sortOrder - b.sortOrder);
-    const diaries = albumOnly ? [] : ordered.filter((item) => item.kind === "diary");
+    const diaries = ordered.filter((item) => item.kind === "diary");
     const photos = ordered.flatMap((item) =>
       photoOf(item, options.altFallback, albumOnly ? null : options.motion?.get(item.currentVersionId) ?? null) ?? []);
     const paragraphs = diaries.flatMap((item) => diaryParagraphs(item.diaryText, options.catNames));
@@ -133,7 +134,11 @@ export function buildStoryData(
   }).sort(byChapterOrder);
 
   const everyChapter = built.filter(({ albumOnly }) => !albumOnly).map(({ chapter }) => chapter);
-  const album = [...built].reverse().flatMap(({ chapter }) => chapter.photos);
+  const album = [...built].reverse().flatMap(({ chapter, albumOnly }) => {
+    if (!albumOnly || !chapter.paragraphs.length) return chapter.photos;
+    const albumDiary = { title: chapter.title, paragraphs: chapter.paragraphs };
+    return chapter.photos.map((photo) => ({ ...photo, albumDiary }));
+  });
   const ready = options.storyReady;
   const chapters = ready ? everyChapter.filter((chapter) => chapter.photos.every((photo) => ready.has(photo.versionId))) : everyChapter;
   const cover = [...chapters].reverse().flatMap((chapter) => chapter.photos)[0] ?? null;
