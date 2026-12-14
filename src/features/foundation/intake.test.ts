@@ -79,7 +79,7 @@ it("queues only original photos and stores verbatim diary text and hints with th
   expect(response.status).toBe(202);
   const { submissionId, jobId } = await response.json();
   expect(statements("insert into submissions")).toEqual([
-    [expect.any(String), [submissionId, "synthetic-email", senderHash(sender), "2026-01-01T17:00:00Z", "stage0-grok", null]],
+    [expect.any(String), [submissionId, "synthetic-email", senderHash(sender), "2026-01-01T17:00:00Z", "stage0-grok", null, false]],
   ]);
   expect(statements("update stage0_uploads")).toEqual([[expect.any(String), [
     photo.attachmentRef.objectKey, "synthetic-email", senderHash(sender), 5,
@@ -117,7 +117,7 @@ it("preserves original mail separately from the diary and keeps the first origin
   const submissionWrites = statements("insert into submissions");
   expect(submissionWrites).toEqual([[
     expect.stringContaining("original_text"),
-    [submissionId, "synthetic-email", senderHash(sender), "2026-01-01T17:00:00Z", "stage0-grok", original],
+    [submissionId, "synthetic-email", senderHash(sender), "2026-01-01T17:00:00Z", "stage0-grok", original, false],
   ]]);
   const diaryWrites = statements("insert into item_versions");
   expect(diaryWrites).toEqual([[expect.any(String), [expect.any(String), diary.diaryText]]]);

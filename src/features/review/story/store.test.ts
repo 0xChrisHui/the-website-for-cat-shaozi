@@ -29,6 +29,7 @@ describe("discover", () => {
     const text = sql()[0]!;
     expect(text).toContain("on conflict (version_id) do nothing");
     expect(text).toContain("review_photo_replacements");
+    expect(text).toContain("not s.album_only");
     expect(text).toContain("a.published and a.public_view");
     expect(values(0)).toEqual(["abcdef0123456789", "stage0-grok"]);
   });
@@ -91,6 +92,7 @@ describe("rowStore.publish", () => {
     expect(await rowStore(db, "L1").publish(row(), { outcome: "motion", config, reason: "accepted" })).toBe("published");
     expect(sql().map((text) => text.split(" ")[0])).toEqual(["begin", "select", "update", "commit"]);
     expect(sql()[1]).toContain("a.published and a.public_view");
+    expect(sql()[1]).toContain("not s.album_only");
     expect(sql()[2]).toContain("plan = null");
   });
 

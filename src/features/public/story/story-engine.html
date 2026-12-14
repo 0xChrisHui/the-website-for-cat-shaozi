@@ -1963,7 +1963,7 @@ html[data-album-entry] body, html[data-view="feed"] body, html[data-view="photo"
     }
     function refreshSound() {
       if (!levels) return;
-      if (currentView === 'photo') fadeSound(slots[photoLayouts[photoNumber].diary].rain,.56);
+      if (currentView === 'photo') fadeSound(slots[photoLayouts[photoNumber].diary]?.rain ?? 0,.56);
       else if (route?.view === 'feed' || scrollY >= feedStart-1) fadeSound(0,.48);
       else fadeSound(scenes[current].rain,.74);
     }
@@ -2055,7 +2055,7 @@ html[data-album-entry] body, html[data-view="feed"] body, html[data-view="photo"
       return base + path + (query ? '?' + query : '');
     }
     function selectedPhotos(options) {
-      const ids = book.map((_,i)=>i).filter(i=>book[i].image && (!options.year || book[i].date.startsWith(options.year)));
+      const ids = story.albumOrder.filter(i=>book[i].image && (!options.year || book[i].date.startsWith(options.year)));
       return options.newest ? ids.reverse() : ids;
     }
     function photoSource(i) {
@@ -2120,7 +2120,7 @@ html[data-album-entry] body, html[data-view="feed"] body, html[data-view="photo"
           const frame = tag('span','','card-photo');
           frame.style.setProperty('--crop',layout.ratio);
           frame.style.setProperty('--focus',layout.x+'% 50%');
-          frame.style.setProperty('--tint','#'+diary.paper);
+          frame.style.setProperty('--tint','#'+(diary?.paper ?? slots[0].paper));
           const img = Object.assign(new Image(),{alt:'',width:760,height:504,decoding:'async',loading:position<4 && currentView==='story' && route?.view==='feed' ? 'eager' : 'lazy'});
           img.src = photoSource(i);
           frame.append(img);
@@ -2128,7 +2128,7 @@ html[data-album-entry] body, html[data-view="feed"] body, html[data-view="photo"
           const meta = tag('span','','card-meta');
           const time = tag('time',photo.date.replaceAll('-','.'));
           time.dateTime = photo.date;
-          meta.append(time,tag('span',layout.age||diary.age));
+          meta.append(time,tag('span',layout.age||diary?.age||''));
           caption.append(tag('span',photo.title,'card-title'),meta);
           link.append(frame,caption); item.append(link);
           return item;
@@ -2187,11 +2187,12 @@ html[data-album-entry] body, html[data-view="feed"] body, html[data-view="photo"
       album.querySelector('#album-title').textContent = photo.title;
       const time = album.querySelector('time');
       time.dateTime = photo.date; time.textContent = photo.date.replaceAll('-','.');
-      album.querySelector('.detail-age').textContent = layout.age || diary.age;
-      const hasDiary = diary.paragraphs.length > 0;
+      album.querySelector('.detail-age').textContent = layout.age || diary?.age || '';
+      const paragraphs = diary?.paragraphs ?? [];
+      const hasDiary = paragraphs.length > 0;
       album.querySelector('.detail-diary').hidden = !hasDiary;
       album.querySelector('.detail-diary h2').textContent = hasDiary ? '日记 · ' + diary.title : '';
-      album.querySelector('.detail-prose').replaceChildren(...diary.paragraphs.map(paragraph));
+      album.querySelector('.detail-prose').replaceChildren(...paragraphs.map(paragraph));
       const back = album.querySelector('[data-return-feed]');
       back.href = addressFor({...next,view:'feed'});
       back.lastChild.textContent = next.year ? next.year+' 年相册' : '全部照片';

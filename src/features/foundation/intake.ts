@@ -53,7 +53,7 @@ export async function receiveIntake(request: Request, phase: "prepare" | "submit
   if (env.ci || (env.environment !== "preview" && (!production || previewOnly))) return hidden();
   const origin = production ? env.PROD_CALLBACK_ORIGIN : env.TEST_CALLBACK_ORIGIN;
   const token = production ? env.GROK_INTAKE_TOKEN : env.STAGE0_INTAKE_TOKEN;
-  if (!origin || !token || !env.GROK_SENDER_SHA256 ||
+  if (!origin || !token || (!env.GROK_SENDER_SHA256 && !env.GROK_ALBUM_SENDER_SHA256) ||
       !env.BLOB_READ_WRITE_TOKEN || !env.BLOB_STORE_HOST) return hidden();
   if (production && !matchesPrivateBlobStore(env.BLOB_READ_WRITE_TOKEN, env.BLOB_STORE_HOST)) return hidden();
   const requestOrigin = new URL(request.url).origin;
@@ -65,7 +65,9 @@ export async function receiveIntake(request: Request, phase: "prepare" | "submit
     const raw = await boundedJson(request);
     const credentials = z.object({ sender: z.email().max(254) }).parse(raw);
     const sender = senderHash(credentials.sender);
-    if (!secretsMatch(sender, env.GROK_SENDER_SHA256)) throw new IntakeError(403);
+    const standardSender = env.GROK_SENDER_SHA256 && secretsMatch(sender, env.GROK_SENDER_SHA256);
+    const albumOnly = !standardSender && !!env.GROK_ALBUM_SENDER_SHA256 && secretsMatch(sender, env.GROK_ALBUM_SENDER_SHA256);
+    if (!standardSender && !albumOnly) throw new IntakeError(403);
     if (phase === "prepare") {
       const input = prepareUploadSchema.parse(raw);
       if (input.position >= env.INTAKE_MAX_ITEMS || input.sizeBytes > env.INTAKE_MAX_EVENT_BYTES) throw new IntakeError(413);
@@ -148,8 +150,8 @@ export async function receiveIntake(request: Request, phase: "prepare" | "submit
         `, [file.objectKey, input.eventId, sender, position, file.mediaType, file.sizeBytes, file.sha256]);
         if (verified.rowCount !== 1) throw new IntakeError(400);
       }
-      await db.query("insert into submissions(id,event_id,sender_hash,received_at,source,original_text) values($1,$2,$3,$4,$5,$6)",
-        [submissionId, storedEventId, sender, input.receivedAt, stage0IntakeSource, input.originalText ?? null]);
+      await db.query("insert into submissions(id,event_id,sender_hash,received_at,source,original_text,album_only) values($1,$2,$3,$4,$5,$6,$7)",
+        [submissionId, storedEventId, sender, input.receivedAt, stage0IntakeSource, input.originalText ?? null, albumOnly]);
       for (const { position, diaryText } of diaries) {
         const itemId = randomUUID();
         await db.query("insert into items(id,submission_id,position,kind) values($1,$2,$3,'diary')",

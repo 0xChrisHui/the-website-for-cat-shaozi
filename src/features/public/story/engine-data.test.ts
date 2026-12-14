@@ -34,6 +34,33 @@ describe("buildEngineData", () => {
     expect(data.entries.every((entry) => entry.visible)).toBe(true);
   });
 
+  it("puts album submissions in the album only, even when they carry diary text", () => {
+    const chapterPhoto = photo("story", "2026-12-09");
+    const albumPhoto = photo("album", "2026-12-10", { albumOnly: true });
+    const albumDiary = diary("album", "2026-12-10", "只保留后台的文字");
+    const items = [chapterPhoto, albumPhoto, albumDiary];
+    const data = buildStoryData(items, OPTIONS);
+    expect(data.chapters.map((chapter) => chapter.key)).toEqual(["story"]);
+    expect(data.cover?.key).toBe(chapterPhoto.itemId);
+    expect(data.album.map((entry) => entry.key)).toEqual([albumPhoto.itemId, chapterPhoto.itemId]);
+
+    const engine = buildEngineData(data)!;
+    expect(engine.entries).toHaveLength(1);
+    expect(engine.book.map((entry) => entry.image)).toEqual([
+      chapterPhoto.publicMediaRef + "/frame", albumPhoto.publicMediaRef + "/frame",
+    ]);
+    expect(engine.story.photoLayouts.map(({ diary }) => diary)).toEqual([0, null]);
+    expect(engine.story.frameOrder).toEqual([0, 0, 0]);
+    expect(engine.story.coverBookIndex).toBe(0);
+    expect(JSON.stringify(engine)).not.toContain(albumDiary.diaryText);
+
+    const albumAlone = buildStoryData([albumPhoto, albumDiary], OPTIONS);
+    expect(albumAlone.chapters).toEqual([]);
+    expect(albumAlone.cover).toBeNull();
+    expect(albumAlone.album).toHaveLength(1);
+    expect(buildEngineData(albumAlone)).toBeNull();
+  });
+
   it("serves every photo framed for the engine", () => {
     const data = build(three())!;
     expect(data.book.every((entry) => /^\/api\/media\/p\d+\/frame$/.test(entry.image))).toBe(true);

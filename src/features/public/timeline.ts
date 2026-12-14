@@ -70,7 +70,12 @@ function project(row: TimelineRow, sample: boolean): PublicItem[] {
   return result.success ? [result.data] : [];
 }
 
-export async function readPublishedView(itemId?: string, photos = false, itemIds?: readonly string[]) {
+export async function readPublishedView(
+  itemId?: string,
+  photos = false,
+  itemIds?: readonly string[],
+  audience?: "story" | "album-only",
+) {
   const env = readSiteEnv();
   if (env.ci || !env.environment || !env.DATABASE_URL ||
       !env.SUPABASE_PROJECT_REF || !env.EXPECTED_DATABASE_HOST) return { items: [], sample: false };
@@ -79,7 +84,8 @@ export async function readPublishedView(itemId?: string, photos = false, itemIds
   const source = ticket ? sampleSource : stage0IntakeSource;
   const values: unknown[] = [source, itemId ? 1 : timelineLimit];
   const eventFilter = ticket ? `and s.event_id = $${values.push(sampleEvent(ticket.runId))}` : "";
-  const kindFilter = photos ? "and i.kind = 'photo'" : "";
+  const kindFilter = photos ? "and i.kind = 'photo'" : "and (not s.album_only or i.kind = 'photo')";
+  const audienceFilter = audience === "story" ? "and not s.album_only" : audience === "album-only" ? "and s.album_only" : "";
   const order = photos ? "a.approved_at desc, i.id desc" : "v.local_date desc nulls last, i.position asc, s.received_at asc, i.id asc";
   const itemFilter = itemId ? `and i.id = $${values.push(itemId)}` : "";
 
@@ -109,7 +115,7 @@ export async function readPublishedView(itemId?: string, photos = false, itemIds
     join approvals a on a.item_id = i.id and a.version_id = v.id
     join item_usage_rights r on r.item_id = i.id
     left join item_version_display d on d.version_id = v.id
-    where s.source = $1 ${eventFilter} ${itemFilter} ${kindFilter} ${collectionFilter}
+    where s.source = $1 ${eventFilter} ${itemFilter} ${kindFilter} ${collectionFilter} ${audienceFilter}
       and (i.kind = 'diary' or d.processed_media_ref = case
         when s.source = 'memorial-review-sample' then 'memorial-sample/approved-photo'
         else 'memorial/display/' || i.id || '/' || v.id end)
@@ -123,5 +129,5 @@ export async function readPublishedView(itemId?: string, photos = false, itemIds
 }
 
 export async function readPublishedTimeline(): Promise<PublicItem[]> {
-  return (await readPublishedView()).items;
+  return (await readPublishedView(undefined, false, undefined, "story")).items;
 }

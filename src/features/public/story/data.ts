@@ -29,11 +29,16 @@ async function readMotionRows(versionIds: readonly string[]): Promise<MotionRowV
  */
 export async function readStoryData(): Promise<StoryData> {
   try {
-    const { items, sample } = await readPublishedView();
+    const [{ items, sample }, { items: albumItems }] = await Promise.all([
+      readPublishedView(undefined, false, undefined, "story"),
+      readPublishedView(undefined, true, undefined, "album-only"),
+    ]);
     const photoVersions = items.filter((item) => item.kind === "photo" && item.publicMediaRef).map((item) => item.currentVersionId);
     const rows = storyForcedStatic() || sample ? null : await readMotionRows(photoVersions);
     const state = resolveStoryState(items, rows, { forcedStatic: storyForcedStatic(), sample });
-    return buildStoryData(items, { altFallback: `${SITE_IDENTITY.catName}的照片`, motion: state.motion, storyReady: state.ready });
+    return buildStoryData([...items, ...albumItems.map((item) => ({ ...item, albumOnly: true }))], {
+      altFallback: `${SITE_IDENTITY.catName}的照片`, motion: state.motion, storyReady: state.ready,
+    });
   } catch {
     return empty;
   }

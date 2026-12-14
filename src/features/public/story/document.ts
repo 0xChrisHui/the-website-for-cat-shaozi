@@ -100,7 +100,8 @@ function chapterHtml(chapter: StoryChapter, index: number) {
 export function renderStoryDocument(data: StoryData): string {
   const { storyTitle, albumTitle, catName, emptyStory, emptyAlbum } = SITE_IDENTITY;
   const diaryCount = data.chapters.filter((chapter) => chapter.paragraphs.length).length;
-  const lede = data.chapters.length ? `<p class="lede">${diaryCount} 篇日记 · ${data.album.length} 张照片</p>` : "";
+  const photoCount = data.chapters.reduce((count, chapter) => count + chapter.photos.length, 0);
+  const lede = data.chapters.length ? `<p class="lede">${diaryCount} 篇日记 · ${photoCount} 张照片</p>` : "";
   const cover = data.cover
     ? `<img class="cover-photo" src="${esc(data.cover.src)}" alt="${esc(data.cover.alt)}" fetchpriority="high" decoding="async">` : "";
   const start = data.chapters.length ? '<a class="primary" href="#c-1">开始翻阅</a>' : "";
