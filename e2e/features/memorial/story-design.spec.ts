@@ -1,5 +1,9 @@
 import { expect, test } from "../../support/fixture";
 import { assertPage } from "../../support/assert-page";
+import { buildEngineData } from "../../../src/features/public/story/engine-data";
+import { engineTemplate, renderEngineDocument } from "../../../src/features/public/story/engine-document";
+import { buildStoryData } from "../../../src/features/public/story/model";
+import { renderStoryDocument } from "../../../src/features/public/story/document";
 
 // The designed scrolling story on the diagnostic page: invented chapters, public sample photos.
 const position = (page: Parameters<typeof assertPage>[0]) => page.locator(".position output").first();
@@ -49,4 +53,44 @@ test("三种不同比例的照片都完整显示在引擎的取景里", async ({
 
 test("演示页只给预览用，未知的样片返回 404", async ({ api }) => {
   expect((await api.get("/story-preview/photo/zzz/frame")).status()).toBe(404);
+});
+
+test("仅相册投稿可在相册翻阅，故事仍只显示普通投稿", async ({ page, pageErrors }) => {
+  const ordinary = {
+    itemId: "a", currentVersionId: "a", kind: "photo" as const, localDate: "2026-12-09",
+    sortOrder: 0, publicMediaRef: "/story-preview/photo/a", title: "故事样片",
+  };
+  const album = {
+    ...ordinary, itemId: "b", currentVersionId: "b", publicMediaRef: "/story-preview/photo/b",
+    title: "相册样片", localDate: "2026-12-10", albumOnly: true, submissionId: "album",
+  };
+  const diary = {
+    itemId: "d", currentVersionId: "d", kind: "diary" as const, localDate: album.localDate, sortOrder: 1,
+    title: "相册日记", diaryText: "这段日记跟着相册照片一起展示。", albumOnly: true, submissionId: album.submissionId,
+  };
+  const options = { altFallback: "样片" };
+  const story = buildStoryData([ordinary, album, diary], options);
+  const engine = buildEngineData(story)!;
+  const html = renderEngineDocument(await engineTemplate(), engine, story);
+  await page.goto("/story-preview/photo/zzz/frame");
+  await page.setContent(html);
+  await expect(page.locator(".opening-cover")).toHaveAttribute("src", "/story-preview/photo/a/frame");
+  await page.getByRole("button", { name: "开始翻阅" }).or(page.getByRole("link", { name: "开始翻阅" })).first().click();
+  await expect(position(page)).toContainText("1 / 1");
+  await expect(page.getByText(diary.diaryText)).toBeHidden();
+  await page.getByRole("link", { name: "相册" }).first().click();
+  await expect(page.getByText("2 张照片")).toBeVisible();
+  await page.getByRole("link", { name: /相册样片/ }).click();
+  await expect(page.getByRole("heading", { name: "相册样片" })).toBeVisible();
+  await expect(page.locator(".album-img")).toHaveJSProperty("naturalWidth", 760);
+  await expect(page.getByRole("heading", { name: "日记 · 相册日记" })).toBeVisible();
+  await expect(page.getByText(diary.diaryText)).toBeVisible();
+
+  await page.goto("/story-preview/photo/yyy/frame");
+  await page.setContent(renderStoryDocument(buildStoryData([album, diary], options)));
+  await expect(page.getByRole("heading", { name: "故事整理中" })).toBeVisible();
+  await page.getByRole("navigation").getByRole("link", { name: "相册" }).click();
+  await page.getByRole("button", { name: "相册样片" }).click();
+  await expect(page.getByRole("dialog").getByText(diary.diaryText)).toBeVisible();
+  expect(pageErrors).toEqual([]);
 });

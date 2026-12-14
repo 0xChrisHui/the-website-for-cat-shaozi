@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readPublishedTimeline, readPublishedView } from "./timeline";
 import { readTimelineView } from "./sample-content";
+import { readStoryData } from "./story/data";
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/features/foundation/samples", () => ({ readPublicSample: async () => null }));
@@ -103,6 +104,32 @@ describe("public timeline", () => {
     expect((await readPublishedView(approved.item_id)).items).toMatchObject([photo]);
     expect(queryRows).toHaveBeenCalledWith(expect.anything(), expect.not.stringContaining("v.local_date is not null"),
       ["stage0-grok", 1, approved.item_id]);
+  });
+
+  it("reads only the current public album diary for its photo and keeps it out of the Story in forced-static mode", async () => {
+    vi.stubEnv("STORY_FORCE_STATIC", "1");
+    const submission_id = "00000000-0000-4000-8000-000000000009";
+    const album = { ...approved, submission_id, item_id: "00000000-0000-4000-8000-000000000010" };
+    const publicDiary = { ...album, item_id: "00000000-0000-4000-8000-000000000011", kind: "diary", diary_text: "公开正文" };
+    const withMedia = (row: typeof approved) => ({
+      ...row, processed_media_ref: `memorial/display/${row.item_id}/${row.current_version_id}`,
+    });
+    queryRows.mockImplementation((_db, sql: string, params: unknown[]) => {
+      if (sql.includes("and not s.album_only")) return [withMedia(approved)];
+      if (sql.includes("and s.album_only") && sql.includes("and i.kind = 'photo'")) return [withMedia(album)];
+      if (sql.includes("and s.album_only") && sql.includes("and i.kind = 'diary'")) {
+        expect(sql).toContain("and s.id = any($3::uuid[])");
+        expect(params).toEqual(["stage0-grok", null, [submission_id]]);
+        return [publicDiary, { ...publicDiary, diary_text: "私有正文", rights_public_view: false }];
+      }
+      throw new Error("Unexpected projection");
+    });
+    const data = await readStoryData();
+    expect(data.chapters.flatMap((chapter) => chapter.photos.map((photo) => photo.key))).toEqual([approved.item_id]);
+    expect(data.cover?.key).toBe(approved.item_id);
+    expect(data.album.map((photo) => photo.key)).toEqual(expect.arrayContaining([album.item_id, approved.item_id]));
+    expect(data.album.find((photo) => photo.key === album.item_id)?.albumDiary?.paragraphs).toEqual(["公开正文"]);
+    expect(JSON.stringify(data.chapters)).not.toContain("公开正文");
   });
 
   it.each([

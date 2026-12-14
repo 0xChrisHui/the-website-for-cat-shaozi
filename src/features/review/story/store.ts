@@ -31,6 +31,7 @@ function toRow(row: DbRow): MotionRow {
 /** The same test the site applies: the newest version, approved, public, not withdrawn, and not replaced by another picture. */
 const CURRENT_PUBLIC_PHOTO = `
   select 1 from items i
+  join submissions s on s.id = i.submission_id and not s.album_only
   join item_versions v on v.item_id = i.id
   join approvals a on a.item_id = i.id and a.version_id = v.id
   join item_usage_rights r on r.item_id = i.id
@@ -46,7 +47,7 @@ export async function discover(db: PoolClient, promptVersion: string): Promise<n
     insert into story_motion (version_id, item_id, prompt_version)
     select v.id, i.id, $1
     from items i
-    join submissions s on s.id = i.submission_id and s.source = $2
+    join submissions s on s.id = i.submission_id and s.source = $2 and not s.album_only
     join lateral (select id from item_versions where item_id = i.id order by version desc limit 1) v on true
     join approvals a on a.item_id = i.id and a.version_id = v.id and a.published and a.public_view
     join item_usage_rights r on r.item_id = i.id and r.public_view

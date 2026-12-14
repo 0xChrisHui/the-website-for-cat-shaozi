@@ -450,6 +450,7 @@ export type Database = {
       };
       "submissions": {
         Row: {
+          "album_only": boolean;
           "event_id": string;
           "id": string;
           "original_text": string | null;
@@ -458,6 +459,7 @@ export type Database = {
           "source": string;
         };
         Insert: {
+          "album_only"?: boolean;
           "event_id": string;
           "id"?: string;
           "original_text"?: string | null;
@@ -466,6 +468,7 @@ export type Database = {
           "source": string;
         };
         Update: {
+          "album_only"?: boolean;
           "event_id"?: string;
           "id"?: string;
           "original_text"?: string | null;

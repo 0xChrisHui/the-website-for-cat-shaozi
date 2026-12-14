@@ -24,6 +24,7 @@ const siteSchema = z.object({
   SAMPLE_SESSION_SECRET: z.string().min(32).optional(),
   STAGE0_INTAKE_TOKEN: z.string().min(32).optional(),
   GROK_SENDER_SHA256: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+  GROK_ALBUM_SENDER_SHA256: z.string().regex(/^[a-f0-9]{64}$/).optional(),
   INTAKE_REQUESTS_PER_MINUTE: z.coerce.number().int().positive().default(30),
   INTAKE_MAX_STAGED_BYTES: z.coerce.number().int().positive().default(600 * 1024 ** 2),
   INTAKE_MAX_ITEMS: z.coerce.number().int().min(1).max(100).default(12),

@@ -51,6 +51,7 @@ beforeEach(() => {
   vi.stubEnv("SAMPLE_SESSION_SECRET", "synthetic-session-signing-key-for-test");
   vi.stubEnv("STAGE0_INTAKE_TOKEN", token);
   vi.stubEnv("GROK_SENDER_SHA256", senderHash(sender));
+  vi.stubEnv("GROK_ALBUM_SENDER_SHA256", undefined);
   vi.stubEnv("BLOB_READ_WRITE_TOKEN", "synthetic-blob-token");
   vi.stubEnv("BLOB_STORE_HOST", "blob.example.invalid");
 });
@@ -172,6 +173,50 @@ it("rejects a photo whose upload grant does not match before inserting the draft
   expect(response.status).toBe(400);
   expect(query.mock.calls.some(([sql]) => /^insert/i.test(sql.trim()))).toBe(false);
   expect(issueSignedToken).not.toHaveBeenCalled();
+});
+
+it("issues an album sender a grant and marks the entire submission once across retries", async () => {
+  const email = "album@example.invalid";
+  const hash = senderHash(email);
+  vi.stubEnv("GROK_ALBUM_SENDER_SHA256", hash);
+  const eventId = "synthetic-album-event";
+  const { sizeBytes, mediaType, sha256 } = photo.attachmentRef;
+  const query = vi.fn().mockResolvedValue({ rowCount: 1, rows: [{ count: 0, bytes: "0" }] });
+  const transaction = (run: (db: { query: typeof query }) => unknown) => run({ query });
+  withWebsiteDb.mockImplementationOnce(transaction).mockImplementationOnce(transaction)
+    .mockImplementationOnce(transaction).mockImplementationOnce(transaction);
+  issueSignedToken.mockResolvedValueOnce("synthetic-grant");
+  presignUrl.mockResolvedValueOnce({ presignedUrl: origin + "/synthetic-upload" });
+  queryRows.mockResolvedValueOnce([{ requests: 0, bytes: "0" }]);
+  const grant = await prepare(request("prepare", {
+    email: email.toUpperCase(), metadata: { eventId, position: 0, sizeBytes, mediaType, sha256 },
+  }));
+  expect(grant.status).toBe(200);
+  const { objectKey, expiresAt } = await grant.json();
+  expect(query).toHaveBeenCalledWith(expect.stringContaining("insert into stage0_uploads"),
+    [objectKey, eventId, hash, 0, mediaType, sizeBytes, sha256, new Date(expiresAt)]);
+
+  const originalText = "一段留在后台的说明";
+  const receivedAt = "2026-01-01T17:00:00Z";
+  const metadata = {
+    eventId, receivedAt, originalText,
+    items: [{ ...photo, attachmentRef: { ...photo.attachmentRef, objectKey } },
+      { kind: "diary", position: 1, diaryText: originalText }],
+  };
+  queryRows.mockResolvedValueOnce([]);
+  const accepted = await submit(request("submit", { email, metadata }));
+  expect(accepted.status).toBe(202);
+  const { submissionId, jobId } = await accepted.json();
+  const existing = { id: submissionId, job_id: jobId, sender_hash: hash };
+  queryRows.mockResolvedValueOnce([existing]).mockResolvedValueOnce([existing]);
+  const replay = await submit(request("submit", { email, metadata }));
+  expect(replay.status).toBe(200);
+  expect(await replay.json()).toEqual({ submissionId, jobId, duplicate: true });
+  expect((await submit(request("submit", { metadata }))).status).toBe(409);
+  expect((await submit(request("submit", { email: "other@example.invalid", metadata }))).status).toBe(403);
+  expect(query.mock.calls.filter(([sql]) => sql.startsWith("insert into submissions"))).toEqual([
+    [expect.stringContaining("album_only"), [submissionId, eventId, hash, receivedAt, "stage0-grok", originalText, true]],
+  ]);
 });
 
 it("rejects bodies above 256 KiB before opening a database transaction", async () => {

@@ -1,6 +1,6 @@
 import "server-only";
 
-import { readPublishedView } from "@/features/public/timeline";
+import { readAlbumDiaries, readPublishedView } from "@/features/public/timeline";
 import { SITE_IDENTITY } from "@/features/public/site-identity";
 import { storyForcedStatic } from "@/lib/env";
 import { queryRows, withWebsiteDb } from "@/lib/supabase/database";
@@ -29,11 +29,20 @@ async function readMotionRows(versionIds: readonly string[]): Promise<MotionRowV
  */
 export async function readStoryData(): Promise<StoryData> {
   try {
-    const { items, sample } = await readPublishedView();
+    const [{ items, sample }, { items: albumItems }] = await Promise.all([
+      readPublishedView(undefined, false, undefined, "story"),
+      readPublishedView(undefined, true, undefined, "album-only"),
+    ]);
+    const albumSubmissions = new Set(albumItems.flatMap((item) => item.submissionId ?? []));
     const photoVersions = items.filter((item) => item.kind === "photo" && item.publicMediaRef).map((item) => item.currentVersionId);
-    const rows = storyForcedStatic() || sample ? null : await readMotionRows(photoVersions);
+    const [rows, albumDiaries] = await Promise.all([
+      storyForcedStatic() || sample ? null : readMotionRows(photoVersions),
+      readAlbumDiaries([...albumSubmissions]),
+    ]);
     const state = resolveStoryState(items, rows, { forcedStatic: storyForcedStatic(), sample });
-    return buildStoryData(items, { altFallback: `${SITE_IDENTITY.catName}的照片`, motion: state.motion, storyReady: state.ready });
+    return buildStoryData([...items, ...[...albumItems, ...albumDiaries].map((item) => ({ ...item, albumOnly: true }))], {
+      altFallback: `${SITE_IDENTITY.catName}的照片`, motion: state.motion, storyReady: state.ready,
+    });
   } catch {
     return empty;
   }

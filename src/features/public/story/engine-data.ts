@@ -51,7 +51,9 @@ export type EngineEntry = Readonly<{
   postscript: "";
 }>;
 
-export type EngineBookPhoto = Readonly<{ image: string; date: string; title: string; motion: boolean }>;
+export type EngineBookPhoto = Readonly<{
+  image: string; date: string; title: string; motion: boolean; albumDiary?: StoryPhoto["albumDiary"];
+}>;
 
 export type EngineStory = Readonly<{
   framing: readonly unknown[];
@@ -60,7 +62,8 @@ export type EngineStory = Readonly<{
   regions: Readonly<Record<string, readonly string[]>>;
   settings: Readonly<Record<string, unknown>>;
   frameOrder: readonly number[];
-  photoLayouts: readonly { diary: number; ratio: number; x: number }[];
+  photoLayouts: readonly { diary: number | null; ratio: number; x: number }[];
+  albumOrder: readonly number[];
   coverBookIndex: number;
 }>;
 
@@ -96,16 +99,21 @@ function entryFor(chapter: StoryChapter, id: number, leadBookIndex: number, book
  * case without at least one chapter and one photo. The caller then falls back to the plain page.
  */
 export function buildEngineData(data: StoryData): EngineData | null {
-  const photos: { photo: StoryPhoto; chapter: number }[] = data.chapters.flatMap((chapter, index) =>
+  const storyPhotos = data.chapters.flatMap((chapter, index) =>
     chapter.photos.map((photo) => ({ photo, chapter: index })));
-  if (!data.chapters.length || !photos.length) return null;
+  if (!storyPhotos.length) return null;
 
+  const storyKeys = new Set(storyPhotos.map(({ photo }) => photo.key));
+  const photos = [...storyPhotos, ...data.album.filter((photo) => !storyKeys.has(photo.key))
+    .map((photo) => ({ photo, chapter: null }))];
   const book: EngineBookPhoto[] = photos.map(({ photo }) => ({
     image: frameUrl(photo), date: photo.date ?? "", title: photo.title ?? photo.alt, motion: Boolean(photo.motion),
+    ...(photo.albumDiary && { albumDiary: photo.albumDiary }),
   }));
-  const coverBookIndex = book.length - 1;
-  const leadIndex = data.chapters.map((chapter, index) => photos.findIndex((entry) => entry.chapter === index && chapter.photos[0] === entry.photo));
+  const coverBookIndex = storyPhotos.length - 1;
+  const leadIndex = data.chapters.map((_, index) => storyPhotos.findIndex((entry) => entry.chapter === index));
   const entries = data.chapters.map((chapter, id) => entryFor(chapter, id, leadIndex[id] ?? -1, book, chapter.photos[0]));
+  const bookIndex = new Map(photos.map(({ photo }, index) => [photo.key, index] as const));
 
   const count = entries.length;
   const story: EngineStory = {
@@ -123,6 +131,7 @@ export function buildEngineData(data: StoryData): EngineData | null {
     frameOrder: [...leadIndex.map((index) => (index >= 0 ? index : coverBookIndex)), coverBookIndex, coverBookIndex],
     // Which chapter each photo belongs to, and the album card shape. The shapes rotate through the designer's own.
     photoLayouts: photos.map(({ chapter }, index) => ({ diary: chapter, ratio: CARD_RATIOS[index % CARD_RATIOS.length] as number, x: 50 })),
+    albumOrder: [...data.album].reverse().flatMap(({ key }) => bookIndex.get(key) ?? []),
     coverBookIndex,
   };
   return { entries, book, story };
