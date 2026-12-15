@@ -133,7 +133,8 @@ export function buildStoryData(
     return [{ chapter, date, received, albumOnly }];
   }).sort(byChapterOrder);
 
-  const everyChapter = built.filter(({ albumOnly }) => !albumOnly).map(({ chapter }) => chapter);
+  // A chapter without a photo is not shown in the Story. Its diary stays in the album only if it has photos there.
+  const everyChapter = built.filter(({ albumOnly, chapter }) => !albumOnly && chapter.photos.length > 0).map(({ chapter }) => chapter);
   const album = [...built].reverse().flatMap(({ chapter, albumOnly }) => {
     if (!albumOnly || !chapter.paragraphs.length) return chapter.photos;
     const albumDiary = { title: chapter.title, paragraphs: chapter.paragraphs };

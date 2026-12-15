@@ -69,7 +69,7 @@ describe("content", () => {
   });
 
   it("keeps the chapter heading for screen readers when there is no visible title", () => {
-    const html = render([diary("今天很安静", { submissionId: "a", localDate: "2026-12-10" })]);
+    const html = render([diary("今天很安静", { submissionId: "a", localDate: "2026-12-10" }), photo({ submissionId: "a", localDate: "2026-12-10" })]);
     expect(html).toContain('<h2 id="h-1" class="sr-only">2026年12月10日</h2>');
   });
 
@@ -80,7 +80,10 @@ describe("content", () => {
   });
 
   it.each([0, 1, 3, 25])("renders %i chapters", (count) => {
-    const items = Array.from({ length: count }, (_, index) => diary(`第${index}天`, { submissionId: `s${index}`, localDate: "2026-12-10" }));
+    const items = Array.from({ length: count }, (_, index) => [
+      diary(`第${index}天`, { submissionId: `s${index}`, localDate: "2026-12-10" }),
+      photo({ submissionId: `s${index}`, localDate: "2026-12-10" }),
+    ]).flat();
     expect(render(items).match(/<article class="chapter"/g)?.length ?? 0).toBe(count);
   });
 });

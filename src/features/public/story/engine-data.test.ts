@@ -100,9 +100,10 @@ describe("buildEngineData", () => {
     expect(PALETTES.every((palette) => !/^[0-3]/.test(palette.paper))).toBe(true);
   });
 
-  it("points a chapter without a photo at the cover photo, and shows no stale label", () => {
+  it("leaves a chapter without a photo out of the engine, and shows no stale label", () => {
     const { entries, story } = build([photo("a", "2026-12-09"), diary("b", "2026-12-10", "只有日记。")])!;
-    expect(entries[1]?.photo).toBe("");
+    expect(entries).toHaveLength(1);
+    expect(entries[0]?.photo).not.toBe("");
     expect(story.frameOrder[1]).toBe(story.coverBookIndex);
     expect(entries.every((entry) => entry.age === "")).toBe(true);
   });

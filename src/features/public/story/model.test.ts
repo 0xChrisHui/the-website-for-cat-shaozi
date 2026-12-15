@@ -31,7 +31,10 @@ describe("chapters", () => {
   });
 
   it("shows the diary as readers should read it, without the name line and date prefix", () => {
-    const { chapters } = buildStoryData([diary("团子\n12月10日 团子在床上\n\n后来又睡着了", { submissionId: "a" })], OPTIONS);
+    const { chapters } = buildStoryData([
+      diary("团子\n12月10日 团子在床上\n\n后来又睡着了", { submissionId: "a" }),
+      photo({ submissionId: "a" }),
+    ], OPTIONS);
     expect(chapters[0]?.paragraphs).toEqual(["团子在床上", "后来又睡着了"]);
   });
 
@@ -45,9 +48,10 @@ describe("chapters", () => {
     expect(chapters[0]?.paragraphs).toEqual([]);
   });
 
-  it("keeps a diary-only chapter with its date", () => {
-    const { chapters } = buildStoryData([diary("今天很安静", { submissionId: "a", localDate: "2026-12-10" })], OPTIONS);
-    expect(chapters[0]).toMatchObject({ date: "2026-12-10", dateLabel: "2026年12月10日", title: null, label: "2026年12月10日" });
+  it("leaves a diary-only chapter out of the Story, even with its date", () => {
+    const { chapters, album } = buildStoryData([diary("今天很安静", { submissionId: "a", localDate: "2026-12-10" })], OPTIONS);
+    expect(chapters).toEqual([]);
+    expect(album).toEqual([]);
   });
 
   it("uses the diary title as heading and the photo title as its caption and alt text", () => {
@@ -119,11 +123,11 @@ describe("the Story waits for its photos, the album does not", () => {
     expect(data.cover?.versionId).toBe(versionOf(a));
   });
 
-  it("needs every photo of a chapter, and lets a diary-only chapter through", () => {
+  it("needs every photo of a chapter, and drops a diary-only chapter", () => {
     const two = [photo({ submissionId: "c" }), photo({ submissionId: "c" })];
     const only = diary("只有日记", { submissionId: "d" });
     const data = buildStoryData([...two, only], { ...OPTIONS, storyReady: new Set([two[0]!.currentVersionId]) });
-    expect(data.chapters.map((chapter) => chapter.key)).toEqual(["d"]);
+    expect(data.chapters).toEqual([]);
   });
 
   it("shows everything when no readiness is given, and nothing in the Story when none is ready", () => {
