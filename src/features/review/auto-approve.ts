@@ -16,6 +16,11 @@ type Submission = { id: string; received_at: Date };
 type Setting = NonNullable<Awaited<ReturnType<typeof readAutoApproval>>>;
 const batch = 10;
 
+/** The cause only, never a diary or other submitted text: the error name and a short message. */
+function failure(error: unknown) {
+  return error instanceof Error ? (error.name + ": " + error.message).slice(0, 200) : "unknown";
+}
+
 async function pendingSubmissions(db: PoolClient, setting: Setting, cursor: string | null, exact: string | null) {
   const cutoff = setting.mode === "new-submissions-v1" ? setting.confirmedAt : null;
   const result = await db.query<Submission>(`
@@ -120,8 +125,8 @@ export function createAutoApprover(transaction: Transaction, { root, blob, signa
           }
           return { value: undefined, exportChanged: plans.some(({ plan }) => plan.privateExport) };
         }));
-      } catch {
-        if (!signal.aborted) console.warn("自动审批待重试");
+      } catch (error) {
+        if (!signal.aborted) console.warn("自动审批待重试", failure(error));
       }
     }
     if (submissions.length < batch) cursor = null;
@@ -129,9 +134,9 @@ export function createAutoApprover(transaction: Transaction, { root, blob, signa
   return async (db: PoolClient) => {
     try {
       if (!signal.aborted) await poll(db);
-    } catch {
+    } catch (error) {
       // This optional poll shares the intake worker. Its next tick retries the scan.
-      if (!signal.aborted) console.warn("自动审批巡检稍后重试");
+      if (!signal.aborted) console.warn("自动审批巡检稍后重试", failure(error));
     }
   };
 }
