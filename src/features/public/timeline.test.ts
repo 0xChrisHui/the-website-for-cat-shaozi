@@ -97,13 +97,23 @@ describe("public timeline", () => {
   it("uses approval order for photos and resolves undated media through the same projection", async () => {
     const key = "memorial/display/" + approved.item_id + "/" + approved.current_version_id;
     queryRows.mockResolvedValue([{ ...approved, local_date: null, processed_media_ref: key }]);
-    const photo = { itemId: approved.item_id, localDate: null, publicMediaRef: "/api/media/" + approved.item_id };
+    const photo = { itemId: approved.item_id, localDate: null,
+      publicMediaRef: "/api/media/" + approved.item_id + "?v=" + approved.current_version_id + "&r=original" };
     expect((await readPublishedView(undefined, true)).items).toMatchObject([photo]);
     expect(queryRows).toHaveBeenCalledWith(expect.anything(), expect.stringContaining("order by a.approved_at desc, i.id desc"),
       ["stage0-grok", 100]);
     expect((await readPublishedView(approved.item_id)).items).toMatchObject([photo]);
     expect(queryRows).toHaveBeenCalledWith(expect.anything(), expect.not.stringContaining("v.local_date is not null"),
       ["stage0-grok", 1, approved.item_id]);
+  });
+
+  it("changes the photo address when an approved replacement appears for the same version", async () => {
+    const key = "memorial/display/" + approved.item_id + "/" + approved.current_version_id;
+    const replacement = "00000000-0000-4000-8000-000000000099";
+    queryRows.mockResolvedValue([{ ...approved, local_date: null, processed_media_ref: key, replacement_id: replacement, has_replacement: true }]);
+    expect((await readPublishedView(undefined, true)).items).toMatchObject([{
+      publicMediaRef: "/api/media/" + approved.item_id + "?v=" + approved.current_version_id + "&r=" + replacement,
+    }]);
   });
 
   it("reads only the current public album diary for its photo and keeps it out of the Story in forced-static mode", async () => {

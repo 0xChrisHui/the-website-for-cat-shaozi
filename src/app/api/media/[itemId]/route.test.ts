@@ -30,10 +30,18 @@ it.each(["missing", "read error"])("serves the authorized same-version canonical
   mocks.canonical.mockResolvedValue(Uint8Array.of(1, 2, 3));
   const response = await media();
   expect(response.status).toBe(200);
-  expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+  expect(response.headers.get("Cache-Control")).toBe("public, max-age=300, s-maxage=3600");
   expect(mocks.enhanced).toHaveBeenCalledWith(`memorial/enhanced/${itemId}/${versionId}/${replacement}`, expect.any(AbortSignal));
   expect(mocks.canonical).toHaveBeenCalledWith(`memorial/display/${itemId}/${versionId}`);
   expect(new Uint8Array(await response.arrayBuffer())).toEqual(Uint8Array.of(1, 2, 3));
+});
+
+it("keeps sample photos out of shared caches", async () => {
+  mocks.view.mockResolvedValue({ sample: true, items: [{ itemId, currentVersionId: versionId, publicMediaRef: "/api/media/" + itemId }] });
+  mocks.query.mockResolvedValue({ rows: [] });
+  const response = await media();
+  expect(response.status).toBe(200);
+  expect(response.headers.get("Cache-Control")).toBe("private, no-store");
 });
 
 it("does not consult replacement history or canonical storage after withdrawal", async () => {

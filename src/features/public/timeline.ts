@@ -19,6 +19,7 @@ type TimelineRow = Pick<BusinessRow<"items">, "kind" | "position" | "exclusion" 
     approval_public_view: BusinessRow<"approvals">["public_view"];
     rights_public_view: BusinessRow<"item_usage_rights">["public_view"];
     has_replacement?: boolean;
+    replacement_id?: string | null;
     submission_id?: string;
     received_at?: Date | string;
   };
@@ -32,6 +33,11 @@ const publicItemSchema = publishedTimelineItemSchema.extend({
   receivedAt: z.string().optional(),
 });
 type PublicItem = z.infer<typeof publicItemSchema>;
+
+// 地址带上版本和批准的替换图编号：换图后地址随之变化，边缘缓存不会留住旧图。
+function photoMediaRef(row: TimelineRow) {
+  return `/api/media/${row.item_id}?v=${row.current_version_id}&r=${row.replacement_id ?? "original"}`;
+}
 
 function project(row: TimelineRow, sample: boolean): PublicItem[] {
   const exclusion = row.exclusion === "none" || row.exclusion === "explicit" ? row.exclusion : "ambiguous";
@@ -61,7 +67,7 @@ function project(row: TimelineRow, sample: boolean): PublicItem[] {
     caption: row.caption ?? undefined,
     publicMediaRef: row.kind === "photo" && row.processed_media_ref ===
       (sample ? sampleDisplayKey : displayKey(row.item_id, row.current_version_id))
-      ? "/api/media/" + row.item_id : undefined,
+      ? photoMediaRef(row) : undefined,
     diaryText: row.kind === "diary" ? row.diary_text ?? undefined : undefined,
     ...(row.has_replacement === undefined ? {} : { hasReplacement: row.has_replacement }),
     ...(row.submission_id === undefined ? {} : { submissionId: row.submission_id }),
@@ -97,7 +103,11 @@ export async function readPublishedView(
   const replacementProjection = `, exists (
       select 1 from review_photo_replacements p
       where p.item_id = i.id and p.version_id = v.id and p.state = 'approved'
-    ) as has_replacement`;
+    ) as has_replacement, (
+      select p.id from review_photo_replacements p
+      where p.item_id = i.id and p.version_id = v.id and p.state = 'approved'
+      order by p.approved_at desc, p.id desc limit 1
+    ) as replacement_id`;
   const rows = await withWebsiteDb((db) => queryRows<TimelineRow>(db, `
     select i.id as item_id, i.kind, i.position, i.exclusion, i.withdrawn_at,
            s.id as submission_id, s.received_at,
