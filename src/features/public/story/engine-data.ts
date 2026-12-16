@@ -70,7 +70,11 @@ export type EngineStory = Readonly<{
 export type EngineData = Readonly<{ entries: readonly EngineEntry[]; book: readonly EngineBookPhoto[]; story: EngineStory }>;
 
 /** The engine shows every photo at one fixed size, so each is served already framed to it. */
-export const frameUrl = (photo: StoryPhoto) => photo.src + "/frame";
+// 带查询串的照片地址（版本、替换图）要把 /frame 放在路径后面，不能拼进查询串。
+export const frameUrl = (photo: StoryPhoto) => {
+  const at = photo.src.indexOf("?");
+  return at < 0 ? photo.src + "/frame" : photo.src.slice(0, at) + "/frame" + photo.src.slice(at);
+};
 
 /** Two short lines taken from the writing, shown large between chapters. */
 export function excerpt(paragraphs: readonly string[]): string[] {

@@ -67,6 +67,7 @@ describe("buildEngineData", () => {
     const data = build(three())!;
     expect(data.book.every((entry) => /^\/api\/media\/p\d+\/frame$/.test(entry.image))).toBe(true);
     expect(frameUrl({ src: "/api/media/x" } as never)).toBe("/api/media/x/frame");
+    expect(frameUrl({ src: "/api/media/x?v=1&r=original" } as never)).toBe("/api/media/x/frame?v=1&r=original");
   });
 
   it("keeps every per-photo table the engine reads the size it expects, for any number of chapters", () => {
