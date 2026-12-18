@@ -88,6 +88,13 @@ export function excerpt(paragraphs: readonly string[]): string[] {
   return [last.slice(0, cut), last.slice(cut, cut + 28)].filter(Boolean);
 }
 
+/** A random photo position out of `count`, never `avoid` unless it is the only one. */
+function pickCover(count: number, avoid: number, random: () => number): number {
+  const choices = Array.from({ length: count }, (_, index) => index).filter((index) => index !== avoid);
+  if (!choices.length) return count - 1;
+  return choices[Math.min(choices.length - 1, Math.floor(random() * choices.length))] as number;
+}
+
 function entryFor(chapter: StoryChapter, id: number, leadBookIndex: number, book: readonly EngineBookPhoto[], lead: StoryPhoto | undefined): EngineEntry {
   const palette = PALETTES[id % PALETTES.length] as Palette;
   const side = id % 2 === 0 ? "left" : "right";
@@ -105,8 +112,12 @@ function entryFor(chapter: StoryChapter, id: number, leadBookIndex: number, book
 /**
  * Builds the engine's data from the Story. Returns null when there is nothing the engine can show, which is the
  * case without at least one chapter and one photo. The caller then falls back to the plain page.
+ *
+ * The cover is one of the Story's photos. With `random` (a function returning [0, 1), like Math.random) it is picked
+ * at that draw, so each visit can open on a different photo. Without it the cover is the newest photo. The first
+ * chapter's own photo is never the pick when there is another, so the first scroll always changes the picture.
  */
-export function buildEngineData(data: StoryData): EngineData | null {
+export function buildEngineData(data: StoryData, random?: () => number): EngineData | null {
   const storyPhotos = data.chapters.flatMap((chapter, index) =>
     chapter.photos.map((photo) => ({ photo, chapter: index })));
   if (!storyPhotos.length) return null;
@@ -118,8 +129,8 @@ export function buildEngineData(data: StoryData): EngineData | null {
     image: frameUrl(photo), date: photo.date ?? "", title: photo.title ?? photo.alt, motion: Boolean(photo.motion),
     ...(photo.albumDiary && { albumDiary: photo.albumDiary }),
   }));
-  const coverBookIndex = storyPhotos.length - 1;
   const leadIndex = data.chapters.map((_, index) => storyPhotos.findIndex((entry) => entry.chapter === index));
+  const coverBookIndex = random ? pickCover(storyPhotos.length, leadIndex[0] ?? -1, random) : storyPhotos.length - 1;
   const entries = data.chapters.map((chapter, id) => entryFor(chapter, id, leadIndex[id] ?? -1, book, chapter.photos[0]));
   const bookIndex = new Map(photos.map(({ photo }, index) => [photo.key, index] as const));
 

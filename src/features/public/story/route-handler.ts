@@ -6,12 +6,12 @@ import { engineTemplate, renderEngineDocument } from "./engine-document";
 import { readStoryData } from "./data";
 
 /**
- * The home page. With at least one chapter and one photo it is the scrolling story. Without them there is
+ * The home page. With at least one chapter and one photo it is the scrolling story, opening on a random photo. Without them there is
  * nothing for that design to show, so a plain page says so.
  */
 export async function GET() {
   const data = await readStoryData();
-  const engine = buildEngineData(data);
+  const engine = buildEngineData(data, Math.random);
   const html = engine ? renderEngineDocument(await engineTemplate(), engine, data) : renderStoryDocument(data);
   return new Response(html, {
     headers: {

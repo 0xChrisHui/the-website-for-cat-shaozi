@@ -103,6 +103,25 @@ describe("buildEngineData", () => {
     }
   });
 
+  it("opens on a random Story photo, never the first chapter's own, and defaults to the newest", () => {
+    const items = Array.from({ length: 5 }, (_, i) => [diary(`r${i}`, `2026-12-0${i + 1}`, `第${i}天。`), photo(`r${i}`, `2026-12-0${i + 1}`)]).flat();
+    expect(build(items)!.story.coverBookIndex).toBe(4);
+    const story = buildStoryData(items, OPTIONS);
+    const seen = new Set<number>();
+    for (let step = 0; step < 100; step += 1) {
+      const data = buildEngineData(story, () => step / 100)!;
+      seen.add(data.story.coverBookIndex);
+      expect(data.story.coverBookIndex).not.toBe(0);
+      expect(data.story.frameOrder.slice(-2)).toEqual([data.story.coverBookIndex, data.story.coverBookIndex]);
+      expect(data.story.coverKey).toBe(story.chapters.flatMap((chapter) => chapter.photos)[data.story.coverBookIndex]!.key);
+    }
+    expect([...seen].sort()).toEqual([1, 2, 3, 4]);
+    // A draw of almost 1 must stay in range, and a single photo has no other choice.
+    expect(buildEngineData(story, () => 0.999999)!.story.coverBookIndex).toBe(4);
+    const single = buildStoryData([diary("o", "2026-12-09", "一天。"), photo("o", "2026-12-09")], OPTIONS);
+    expect(buildEngineData(single, Math.random)!.story.coverBookIndex).toBe(0);
+  });
+
   it("ends the last timing with the final cut and starts with the cover", () => {
     const { story } = build(three())!;
     expect(story.timings.at(-1)).toMatchObject({ cut: [1, 1] });
