@@ -103,6 +103,15 @@ describe("buildEngineData", () => {
     }
   });
 
+  it("gives every book photo its id, so album words stay with the photo when photos are added", () => {
+    const items = three();
+    const before = build(items)!;
+    expect(before.book.map((photo) => photo.key)).toEqual(items.filter((item) => item.kind === "photo").map((item) => item.itemId));
+    const after = build([...items, photo("z", "2026-12-01")])!;
+    expect(after.book.map((photo) => photo.key)).toEqual(expect.arrayContaining(before.book.map((photo) => photo.key)));
+    expect(new Set(after.book.map((photo) => photo.key)).size).toBe(after.book.length);
+  });
+
   it("opens on a random Story photo, never the first chapter's own, and defaults to the newest", () => {
     const items = Array.from({ length: 5 }, (_, i) => [diary(`r${i}`, `2026-12-0${i + 1}`, `第${i}天。`), photo(`r${i}`, `2026-12-0${i + 1}`)]).flat();
     expect(build(items)!.story.coverBookIndex).toBe(4);

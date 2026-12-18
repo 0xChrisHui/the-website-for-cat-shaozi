@@ -8,6 +8,7 @@ describe("noteInput", () => {
   it("accepts a chapter page and a cover page, and trims the text", () => {
     expect(noteInput.parse({ ...base, text: "  今天很暖和  " }).text).toBe("今天很暖和");
     expect(noteInput.safeParse({ ...base, page: page.replace("s:", "c:") }).success).toBe(true);
+    expect(noteInput.safeParse({ ...base, page: page.replace("s:", "a:") }).success).toBe(true);
   });
 
   it("drops unknown fields such as the client's own mine flag", () => {
@@ -16,7 +17,7 @@ describe("noteInput", () => {
 
   it("refuses positional pages, empty text, long text and positions outside the page", () => {
     for (const bad of [
-      { page: "scene-3" }, { page: "photo-2" }, { page: "s:not-a-uuid" }, { id: "short" }, { text: "   " },
+      { page: "scene-3" }, { page: "photo-2" }, { page: page.replace("s:", "x:") }, { page: "s:not-a-uuid" }, { id: "short" }, { text: "   " },
       { text: "字".repeat(NOTE_LIMITS.text + 1) }, { x: 1.01 }, { y: -0.1 }, { x: Number.NaN },
     ]) expect(noteInput.safeParse({ ...base, ...bad }).success, JSON.stringify(bad)).toBe(false);
     expect(noteInput.safeParse({ ...base, text: "字".repeat(NOTE_LIMITS.text) }).success).toBe(true);

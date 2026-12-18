@@ -2454,9 +2454,10 @@ const sending = new Set();
 const layers = new Map();
 let editor = null, invite = '';
 
-// Words left on the Story (the cover and each chapter) are kept on the server, filed under the lead photo, so they
-// survive new chapters and site updates. The browser keeps a random token; the server keeps only its hash, which is
-// how this browser, and only this one, can take its own words back. The album, diaries and ending stay in this browser.
+// Words left on the Story (the cover and each chapter) and on a photo's own album page are kept on the server, filed
+// under the photo's id, so they survive new chapters, new photos and site updates. The Story and the album never share
+// words. The browser keeps a random token; the server keeps only its hash, which is how this browser, and only this
+// one, can take its own words back. The diaries and the ending stay in this browser.
 const noteApi = '/api/story-notes';
 const ownerHeaders = { 'x-note-owner': (() => {
   const make = () => Array.from(crypto.getRandomValues(new Uint8Array(24)),b=>b.toString(16).padStart(2,'0')).join('');
@@ -2467,12 +2468,13 @@ const ownerHeaders = { 'x-note-owner': (() => {
   } catch { return make(); }
 })() };
 function storedPage(page) {
-  const scene = /^scene-(\d+)$/.exec(page);
+  const scene = /^scene-(\d+)$/.exec(page), photo = /^photo-(\d+)$/.exec(page);
+  if (photo) { const key = book[photo[1]]?.key; return key ? 'a:'+key : ''; }
   const key = scene ? entries[scene[1]-1]?.key : page==='cover' ? story.coverKey : '';
   return key ? (scene?'s:':'c:')+key : '';
 }
 const pageOf = host => storedPage(host.dataset.notePage) || host.dataset.notePage;
-const isStored = page => /^[sc]:/.test(page);
+const isStored = page => /^[sca]:/.test(page);
 
 function notice(text) {
   const message = document.querySelector('.note-message');

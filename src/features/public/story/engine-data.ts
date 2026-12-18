@@ -54,6 +54,8 @@ export type EngineEntry = Readonly<{
 }>;
 
 export type EngineBookPhoto = Readonly<{
+  /** The photo's id. Words left in the album are filed under it, so they stay when photos are added. */
+  key: string;
   image: string; date: string; title: string; motion: boolean; albumDiary?: StoryPhoto["albumDiary"];
 }>;
 
@@ -126,7 +128,7 @@ export function buildEngineData(data: StoryData, random?: () => number): EngineD
   const photos = [...storyPhotos, ...data.album.filter((photo) => !storyKeys.has(photo.key))
     .map((photo) => ({ photo, chapter: null }))];
   const book: EngineBookPhoto[] = photos.map(({ photo }) => ({
-    image: frameUrl(photo), date: photo.date ?? "", title: photo.title ?? photo.alt, motion: Boolean(photo.motion),
+    key: photo.key, image: frameUrl(photo), date: photo.date ?? "", title: photo.title ?? photo.alt, motion: Boolean(photo.motion),
     ...(photo.albumDiary && { albumDiary: photo.albumDiary }),
   }));
   const leadIndex = data.chapters.map((_, index) => storyPhotos.findIndex((entry) => entry.chapter === index));

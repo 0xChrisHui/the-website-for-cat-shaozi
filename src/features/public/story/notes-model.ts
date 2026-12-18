@@ -6,8 +6,11 @@ export const NOTE_LIMITS = { perOwner: 200, perPage: 300, text: 160, bodyBytes: 
 
 const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 
-/** `s:` is a chapter's lead photo, `c:` is the photo on the cover. Both are stable when chapters are added. */
-export const notePage = z.string().regex(new RegExp(`^[sc]:${UUID}$`));
+/**
+ * `s:` is a chapter's lead photo and `c:` the photo on the cover, both on the Story. `a:` is a photo's own page in the
+ * album. The ids are stable when chapters or photos are added, and the Story and the album never share a page.
+ */
+export const notePage = z.string().regex(new RegExp(`^[sca]:${UUID}$`));
 export const noteId = z.string().regex(/^[0-9a-f]{32}$/);
 const unit = z.number().min(0).max(1);
 

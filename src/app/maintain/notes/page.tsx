@@ -15,12 +15,15 @@ export default async function NotesPage() {
   const [notes, story] = await Promise.all([listAllNotes().catch(() => null), readStoryData()]);
   if (!notes) notFound();
 
-  // A note is filed under the lead photo of a chapter, or under the cover photo. Say where that is.
+  // A note is filed under the lead photo of a chapter, the cover photo, or a photo's album page. Say where that is.
   const places = new Map<string, string>(story.chapters.flatMap((chapter) => {
     const lead = chapter.photos[0];
     return lead ? [[`s:${lead.key}`, `${chapter.dateLabel ?? ""} ${chapter.label}`.trim()] as const] : [];
   }));
   if (story.cover) places.set(`c:${story.cover.key}`, "封面");
+  for (const photo of story.album) {
+    places.set(`a:${photo.key}`, `相册 · ${`${photo.dateLabel ?? ""} ${photo.title ?? ""}`.trim() || "照片"}`);
+  }
 
   return <section className="space-y-4 py-6">
     <p><Link className="underline" href="/maintain">返回维护后台</Link></p>
