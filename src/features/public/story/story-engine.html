@@ -253,6 +253,12 @@ html[data-pointer="ring"]{--mouse:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22ht
 }
 .margin-word[data-light-ink],.note-draft[data-light-ink] { --note-ink:#fff9e8;--note-halo:rgba(26,30,24,.9); }
 .margin-word { pointer-events:none; }
+.margin-remove {
+  pointer-events:auto;display:inline-block;margin:0 0 0 .2em;padding:0 .4em;border:0;border-radius:0;background:none;
+  color:inherit;font:inherit;line-height:inherit;text-shadow:inherit;opacity:.42;cursor:pointer;touch-action:manipulation;
+}
+.margin-remove:hover,.margin-remove:focus-visible { opacity:1; }
+@media(any-pointer:coarse) { .margin-remove { padding:.15em .6em;opacity:.55; } }
 .note-draft { display:block;min-width:3px;min-height:1.5em;z-index:1; }
 .note-sizer { display:block;min-height:1.5em;min-width:3px;padding-inline-end:2px;visibility:hidden;pointer-events:none; }
 .note-draft textarea {
@@ -2448,6 +2454,26 @@ const sending = new Set();
 const layers = new Map();
 let editor = null, invite = '';
 
+// Words left on the Story (the cover and each chapter) are kept on the server, filed under the lead photo, so they
+// survive new chapters and site updates. The browser keeps a random token; the server keeps only its hash, which is
+// how this browser, and only this one, can take its own words back. The album, diaries and ending stay in this browser.
+const noteApi = '/api/story-notes';
+const ownerHeaders = { 'x-note-owner': (() => {
+  const make = () => Array.from(crypto.getRandomValues(new Uint8Array(24)),b=>b.toString(16).padStart(2,'0')).join('');
+  try {
+    let token = localStorage.getItem('shaozi.client.owner');
+    if (!/^[0-9a-f]{48}$/.test(token||'')) { token = make();localStorage.setItem('shaozi.client.owner',token); }
+    return token;
+  } catch { return make(); }
+})() };
+function storedPage(page) {
+  const scene = /^scene-(\d+)$/.exec(page);
+  const key = scene ? entries[scene[1]-1]?.key : page==='cover' ? story.coverKey : '';
+  return key ? (scene?'s:':'c:')+key : '';
+}
+const pageOf = host => storedPage(host.dataset.notePage) || host.dataset.notePage;
+const isStored = page => /^[sc]:/.test(page);
+
 function notice(text) {
   const message = document.querySelector('.note-message');
   (document.querySelector('dialog:modal') || document.body).append(message);
@@ -2501,10 +2527,12 @@ function paintNotes() {
       layer.dataset.page=host.dataset.notePage;
     }
     const painted=new Set(Array.from(layer.querySelectorAll('.margin-word'),el=>el.dataset.id));
+    const page=pageOf(host);
     for (const n of notes.values()) {
-      if(n.page!==host.dataset.notePage || painted.has(n.id)) continue;
+      if((n.page!==page && n.page!==host.dataset.notePage) || painted.has(n.id)) continue;
       const label=document.createElement('span');
       label.className='margin-word';label.dataset.id=n.id;label.textContent=n.text;
+      if(n.mine) label.append(removeButton(n));
       place(label,n);layer.append(label);setInk(label,host,n);
     }
   }
@@ -2513,11 +2541,34 @@ function validNote(n) {
   return n && typeof n.id==='string' && typeof n.page==='string' && typeof n.text==='string' &&
     n.text.length<=160 && [n.x,n.y].every(v=>Number.isFinite(v)&&v>=0&&v<=1);
 }
+function dropNote(n) {
+  notes.delete(n.id);pendingNotes.delete(n.id);
+  try { localStorage.removeItem(notePrefix+n.id); } catch {}
+  document.querySelectorAll('.margin-word[data-id="'+n.id+'"]').forEach(el=>el.remove());
+}
+function removeButton(n) {
+  const button=document.createElement('button');
+  button.type='button';button.className='margin-remove';button.textContent='\u00d7';
+  button.setAttribute('aria-label','删除这条留字');button.title='删除';
+  button.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();void removeNote(n);});
+  return button;
+}
+async function removeNote(n) {
+  if(sending.has(n.id)) { notice('正在保存这条留字，请稍后再删。');return; }
+  if(isStored(n.page) && !pendingNotes.has(n.id)) {
+    try {
+      const response=await fetch(noteApi+'/'+n.id,{method:'DELETE',headers:ownerHeaders});
+      if(!response.ok) throw Error();
+    } catch { notice('删除没有成功，请稍后再试。');return; }
+  }
+  dropNote(n);
+}
 async function sendNote(n) {
   if(sending.has(n.id)) return;
   sending.add(n.id);
   try {
-    const response=await fetch(roomBase+'notes',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(n)});
+    const response=await fetch(isStored(n.page)?noteApi:roomBase+'notes',{method:'POST',headers:{'Content-Type':'application/json',...ownerHeaders},body:JSON.stringify(n)});
+    if(response.status===400||response.status===429) { dropNote(n);notice('这条留字没能保存。');return; }
     if(!response.ok) throw Error();
     pendingNotes.delete(n.id);
     try { localStorage.removeItem(notePrefix+n.id); } catch {}
@@ -2537,12 +2588,24 @@ async function syncRoom() {
   } catch {}
   for(const n of pendingNotes.values()) void sendNote(n);
 }
+async function syncStored() {
+  try {
+    const response=await fetch(noteApi,{cache:'no-store',headers:ownerHeaders});
+    if(response.ok) {
+      const data=await response.json();
+      for(const n of data.notes) if(validNote(n)&&isStored(n.page)) notes.set(n.id,n);
+      paintNotes();
+    }
+  } catch {}
+  for(const n of pendingNotes.values()) if(isStored(n.page)) void sendNote(n);
+}
 function saveNote(n) {
+  n={...n,mine:true};
   notes.set(n.id,n);
   try { localStorage.setItem(notePrefix+n.id,JSON.stringify(n)); }
-  catch { if(!sharedRoom) notice('这条留言会保留到本页关闭。'); }
+  catch { if(!sharedRoom&&!isStored(n.page)) notice('这条留言会保留到本页关闭。'); }
   paintNotes();
-  if(sharedRoom) { pendingNotes.set(n.id,n);void sendNote(n); }
+  if(sharedRoom||isStored(n.page)) { pendingNotes.set(n.id,n);void sendNote(n); }
 }
 try {
   for(let i=0;i<localStorage.length;i++) {
@@ -2550,13 +2613,13 @@ try {
     if(!key?.startsWith(notePrefix)) continue;
     try {
       const n=JSON.parse(localStorage.getItem(key));
-      if(validNote(n)){notes.set(n.id,n);if(sharedRoom)pendingNotes.set(n.id,n);}
+      if(validNote(n)){notes.set(n.id,{...n,mine:true});if(sharedRoom||isStored(n.page))pendingNotes.set(n.id,n);}
     } catch {}
   }
 } catch {}
 window.addEventListener('storage',e=>{
   if(!e.key?.startsWith(notePrefix)||!e.newValue) return;
-  try { const n=JSON.parse(e.newValue);if(validNote(n)){notes.set(n.id,n);paintNotes();} } catch {}
+  try { const n=JSON.parse(e.newValue);if(validNote(n)){notes.set(n.id,{...n,mine:true});paintNotes();} } catch {}
 });
 function finishEditor(save=true) {
   if(!editor) return;
@@ -2568,7 +2631,7 @@ function finishEditor(save=true) {
 }
 function showEditor(host,x,y) {
   finishEditor();
-  const note={id:Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join(''),page:host.dataset.notePage,x,y};
+  const note={id:Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join(''),page:pageOf(host),x,y};
   const node=document.createElement('span'), sizer=document.createElement('span'),field=document.createElement('textarea');
   node.className='note-draft';node.setAttribute('data-empty','');
   sizer.className='note-sizer';sizer.setAttribute('aria-hidden','true');sizer.textContent='\u200b';
@@ -2675,7 +2738,7 @@ document.addEventListener('shaozi-page',()=>{
   stage.dataset.notePage=current?'scene-'+current:'cover';
   album.querySelector('.album-sheet').dataset.notePage='photo-'+photoNumber;
   diaryDialog.querySelector('.dialog-inner').dataset.notePage='diary-'+diaryIndex;
-  if(editor&&editor.note.page!==editor.host.dataset.notePage)finishEditor();
+  if(editor&&editor.note.page!==pageOf(editor.host))finishEditor();
   paintNotes();
 });
 diaryDialog.addEventListener('close',()=>{if(editor&&diaryDialog.contains(editor.node))finishEditor();});
@@ -2696,6 +2759,8 @@ document.querySelectorAll('[data-invite]').forEach(b=>{
   };
 });
 paintNotes();
+void syncStored();
+window.addEventListener('online',syncStored);
 if(sharedRoom) {
   void syncRoom();
   setInterval(()=>{if(!document.hidden)void syncRoom();},2500);

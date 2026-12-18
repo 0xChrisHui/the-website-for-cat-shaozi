@@ -21,6 +21,21 @@ const three = () => [
 ];
 
 describe("buildEngineData", () => {
+  it("files each chapter and the cover under photo ids, so a new chapter never moves anyone's words", () => {
+    const items = three();
+    const before = build(items)!;
+    expect(before.entries.map((entry) => entry.key)).toEqual(
+      items.filter((item) => item.kind === "photo").map((item) => item.itemId));
+    expect(before.story.coverKey).toBe(before.entries[2]!.key);
+
+    // A chapter dated before all others shifts every position, but not the ids.
+    const early = [diary("z", "2026-12-01", "更早的一天。"), photo("z", "2026-12-01")];
+    const after = build([...items, ...early])!;
+    expect(after.entries.map((entry) => entry.id)).toEqual([0, 1, 2, 3]);
+    expect(after.entries.slice(1).map((entry) => entry.key)).toEqual(before.entries.map((entry) => entry.key));
+    expect(after.story.coverKey).toBe(before.story.coverKey);
+  });
+
   it("needs a chapter and a photo, otherwise the engine has nothing to show", () => {
     expect(build([])).toBeNull();
     expect(build([diary("a", "2026-12-09", "只有日记")])).toBeNull();

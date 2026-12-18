@@ -29,7 +29,10 @@ export default async function MaintainPage({ searchParams }: { searchParams: Pro
     <section className={`review-workspace ${styles.workspace}`}>
       <header className={styles.mast}>
         <h1>{scope.ready ? <><span className="sr-only">维护后台 · </span>内容工作台</> : "维护后台"}</h1>
-        <form action="/maintain/logout" method="post"><Button type="submit">退出登录</Button></form>
+        <div className="flex items-center gap-4">
+          {!sample && <Link className="underline" href="/maintain/notes">访客留字</Link>}
+          <form action="/maintain/logout" method="post"><Button type="submit">退出登录</Button></form>
+        </div>
       </header>
       {snapshot && <details className={styles.utilities}><summary>离线快照</summary><section className="space-y-3" aria-labelledby="exports-heading">
         <h2 id="exports-heading" className="font-heading text-xl font-semibold">离线快照</h2>

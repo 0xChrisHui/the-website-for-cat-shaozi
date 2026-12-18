@@ -31,6 +31,8 @@ const PLACEMENT = { frame: [0.255, -0.02, 0.79, 1.05], focus: [0.5, 0.5], portra
 
 export type EngineEntry = Readonly<{
   id: number;
+  /** The lead photo's id. Words left on this chapter are filed under it, so they stay when chapters are added. */
+  key: string;
   visible: true;
   age: string;
   side: "left" | "right";
@@ -65,6 +67,8 @@ export type EngineStory = Readonly<{
   photoLayouts: readonly { diary: number | null; ratio: number; x: number }[];
   albumOrder: readonly number[];
   coverBookIndex: number;
+  /** The id of the photo on the cover, for the same reason. */
+  coverKey: string;
 }>;
 
 export type EngineData = Readonly<{ entries: readonly EngineEntry[]; book: readonly EngineBookPhoto[]; story: EngineStory }>;
@@ -88,7 +92,7 @@ function entryFor(chapter: StoryChapter, id: number, leadBookIndex: number, book
   const palette = PALETTES[id % PALETTES.length] as Palette;
   const side = id % 2 === 0 ? "left" : "right";
   return {
-    id, visible: true, age: "", side, frame: side === "left" ? LEFT_FRAME : RIGHT_FRAME,
+    id, key: lead?.key ?? "", visible: true, age: "", side, frame: side === "left" ? LEFT_FRAME : RIGHT_FRAME,
     focus: PLACEMENT.focus, ...palette, rain: 0,
     title: chapter.title ?? lead?.title ?? chapter.dateLabel ?? chapter.label,
     date: chapter.date ?? "",
@@ -137,6 +141,7 @@ export function buildEngineData(data: StoryData): EngineData | null {
     photoLayouts: photos.map(({ chapter }, index) => ({ diary: chapter, ratio: CARD_RATIOS[index % CARD_RATIOS.length] as number, x: 50 })),
     albumOrder: [...data.album].reverse().flatMap(({ key }) => bookIndex.get(key) ?? []),
     coverBookIndex,
+    coverKey: photos[coverBookIndex]?.photo.key ?? "",
   };
   return { entries, book, story };
 }
